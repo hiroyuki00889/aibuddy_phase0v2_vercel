@@ -2,6 +2,8 @@ import { writeLatestMemory } from "../../lib/memoryStore.js";
 import { MAX_SUMMARY_HISTORY_MESSAGES, trimHistory } from "../../lib/limits.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
 import { getPersonaPrompt } from "../../lib/personas.js";
+import { callChatCompletions } from "../../lib/openai.js";
+import { reportError } from "../../lib/monitoring.js";
 
 function parseJsonSafely(text) {
   try {
@@ -115,13 +117,11 @@ JSON形式:
       : "";
     // //***変更箇所**** ここまで
 
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
+    // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
+    const r = await callChatCompletions({
+      userId,
+      endpoint: "session/end",
+      body: {
         model: "gpt-4.1-mini",
         temperature: 0.7,
         max_tokens: 500,
@@ -132,15 +132,16 @@ JSON形式:
           ...conversation,
           { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note）だけを出力してください。" }
         ]
-      })
+      }
     });
+    // //***変更箇所**** ここまで
 
     if (!r.ok) {
-      const t = await r.text();
+      const t = r.errorText;
       return res.status(500).json({ error: `OpenAI error: ${t}` });
     }
 
-    const data = await r.json();
+    const data = r.data;
     const content = data.choices?.[0]?.message?.content ?? "";
     const parsed = parseJsonSafely(content);
 
@@ -167,6 +168,7 @@ JSON形式:
       latest_memory: latestMemory
     });
   } catch (e) {
+    await reportError({ kind: "server_error", endpoint: "session/end", userId, message: e.stack || e.message });
     return res.status(500).json({ error: e.message });
   }
 }

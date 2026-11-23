@@ -20,7 +20,7 @@ if (!process.env.OPENAI_API_KEY) {
   process.exit(1);
 }
 
-// ログイン・回数制限・記憶の保存は本番の外部サービスに触れないよう差し替える
+// ログイン・回数制限・記憶の保存・費用の記録とエラー通知は本番の外部サービスに触れないよう差し替える
 mock.module(at("lib/clerkAuth.js"), { namedExports: { getClerkUserId: async () => "eval-user" } });
 mock.module(at("lib/rateLimit.js"), {
   namedExports: {
@@ -35,6 +35,14 @@ mock.module(at("lib/memoryStore.js"), {
     readLatestMemory: async () => null,
     writeLatestMemory: async () => {},
     deleteLatestMemory: async () => {}
+  }
+});
+
+mock.module(at("lib/monitoring.js"), {
+  namedExports: {
+    recordUsage: async () => {},
+    reportError: async () => {},
+    reportOpenAIError: async () => {}
   }
 });
 

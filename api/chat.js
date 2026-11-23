@@ -13,6 +13,8 @@ import {
 } from "../lib/rateLimit.js";
 import { getPersonaPrompt } from "../lib/personas.js";
 import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js";
+import { callChatCompletions } from "../lib/openai.js";
+import { reportError } from "../lib/monitoring.js";
 
 export default async function handler(req, res) {
   const userId = await getClerkUserId(req);
@@ -246,28 +248,27 @@ answerLimitSeconds ルール：
       .join("\n\n");
     // //***変更箇所**** ここまで
 
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
+    // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
+    const r = await callChatCompletions({
+      userId,
+      endpoint: "chat",
+      body: {
         model: "gpt-5.4",
         // //***変更箇所**** ここから：GPT-5系はtemperature非対応・max_completion_tokensを使用
         // 整理&GO！は質問への回答がJSONごと途中で切れないよう上限を広げる
         max_completion_tokens: isWall5 ? 2500 : 1000,
         // //***変更箇所**** ここまで
         messages: [{ role: "system", content: SYSTEM_PROMPT }, ...trimmedMessages]
-      })
+      }
     });
+    // //***変更箇所**** ここまで
 
     if (!r.ok) {
-      const t = await r.text();
+      const t = r.errorText;
       return res.status(500).json({ error: `OpenAI error: ${t}`, crisis: isCrisis });
     }
 
-    const data = await r.json();
+    const data = r.data;
     const content = data.choices?.[0]?.message?.content ?? "";
     // //***変更箇所**** ここから：出力上限で途中終了したことをユーザーに伝える
     const isTruncated = data.choices?.[0]?.finish_reason === "length";
@@ -315,6 +316,7 @@ answerLimitSeconds ルール：
     });
     // //***変更箇所**** ここまで
   } catch (e) {
+    await reportError({ kind: "server_error", endpoint: "chat", userId, message: e.stack || e.message });
     return res.status(500).json({ error: e.message, crisis: isCrisis });
   }
   

@@ -1,5 +1,7 @@
 import { MAX_SUMMARY_HISTORY_MESSAGES, trimHistory } from "../lib/limits.js";
 import { getClerkUserId } from "../lib/clerkAuth.js";
+import { callChatCompletions } from "../lib/openai.js";
+import { reportError } from "../lib/monitoring.js";
 
 export default async function handler(req, res) {
   const userId = await getClerkUserId(req);
@@ -47,13 +49,11 @@ export default async function handler(req, res) {
 `.trim();
     // //***変更箇所**** ここまで
 
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
+    // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
+    const r = await callChatCompletions({
+      userId,
+      endpoint: "summarize",
+      body: {
         model: "gpt-4o-mini",
         temperature: 0.4,
         max_tokens: 500,
@@ -61,15 +61,16 @@ export default async function handler(req, res) {
           { role: "system", content: SUMMARY_PROMPT },
           ...trimmedMessages
         ]
-      })
+      }
     });
+    // //***変更箇所**** ここまで
 
     if (!r.ok) {
-      const t = await r.text();
+      const t = r.errorText;
       return res.status(500).json({ error: `OpenAI error: ${t}` });
     }
 
-    const data = await r.json();
+    const data = r.data;
     const content = data.choices?.[0]?.message?.content ?? "";
 
     let parsed;
@@ -89,6 +90,7 @@ export default async function handler(req, res) {
       nextAction: parsed.nextAction || ""
     });
   } catch (e) {
+    await reportError({ kind: "server_error", endpoint: "summarize", userId, message: e.stack || e.message });
     return res.status(500).json({ error: e.message });
   }
 }
