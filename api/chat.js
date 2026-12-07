@@ -15,6 +15,16 @@ import { getPersonaPrompt } from "../lib/personas.js";
 import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js";
 import { callChatCompletions } from "../lib/openai.js";
 import { reportError } from "../lib/monitoring.js";
+import { listMemories } from "../lib/memoryStore.js";
+
+// 会話に使う記憶の件数（今のモードの新しいものから）
+const RECENT_MEMORY_COUNT = 3;
+
+function formatJstMonthDay(isoString) {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "日付不明";
+  return date.toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric" });
+}
 
 export default async function handler(req, res) {
   const userId = await getClerkUserId(req);
@@ -105,8 +115,7 @@ export default async function handler(req, res) {
   // //***変更箇所**** ここまで
 
   try {
-    //latestMemory を受け取る
-    const { messages, mode, wall, latestMemory, persona } = req.body || {};
+    const { messages, mode, wall, persona } = req.body || {};
 
     if (!Array.isArray(messages)) {
       return res.status(400).json({ error: "messages must be an array" });
@@ -221,20 +230,33 @@ answerLimitSeconds ルール：
 ・残り時間が少なければ自動で短くする
 `.trim();
 
-    //Phase2の軽い記憶をプロンプトへ追加
-    const MEMORY_PROMPT =
-      latestMemory?.summary && latestMemory?.next_action
-        ? `
-【直近の軽い記憶】
-前回要約: ${latestMemory.summary}
-次の一手: ${latestMemory.next_action}
+    // //***変更箇所**** ここから：積み重ねた記憶のうち、今のモードの新しいものを数件プロンプトへ追加
+    // 記憶はブラウザから受け取らず、サーバー側で読む（読めなくても会話は止めない）
+    let recentMemories = [];
+    try {
+      recentMemories = (await listMemories(userId, isWall5 ? "wall5" : "free")).slice(0, RECENT_MEMORY_COUNT);
+    } catch (e) {
+      console.error("listMemories failed:", e);
+    }
 
-この情報は、前回の続きから入りやすくするための軽い記憶です。
-ユーザーが前回の続きを話したいなら自然に使ってよい。
+    const memoryLines = recentMemories.map((m, i) => {
+      const when = `${i === 0 ? "前回" : "それより前"}（${formatJstMonthDay(m.created_at)}）`;
+      const next = m.next_action ? ` / 次の一手: ${m.next_action}` : "";
+      return `・${when}: ${m.summary}${next}`;
+    });
+
+    const MEMORY_PROMPT = memoryLines.length
+      ? `
+【これまでの軽い記憶（新しい順）】
+${memoryLines.join("\n")}
+
+この情報は、これまでの続きから入りやすくするための軽い記憶です。
+ユーザーが続きを話したいなら自然に使ってよい。前の話に触れるときは「この前話してた〜」のように自然に触れる。
 ただし今回が別の話題なら無理に引っ張らず、今の話を優先すること。
-進捗確認を押しつけたり、責めたりしないこと。
+記憶をまとめて並べ立てたり、進捗確認を押しつけたり、責めたりしないこと。
 `.trim()
-        : "";
+      : "";
+    // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：SYSTEM_PROMPTの組み立て
     const SYSTEM_PROMPT = [

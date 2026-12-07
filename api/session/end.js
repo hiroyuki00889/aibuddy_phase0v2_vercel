@@ -1,4 +1,4 @@
-import { writeLatestMemory } from "../../lib/memoryStore.js";
+import { addMemory } from "../../lib/memoryStore.js";
 import { MAX_SUMMARY_HISTORY_MESSAGES, trimHistory } from "../../lib/limits.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
 import { getPersonaPrompt } from "../../lib/personas.js";
@@ -149,7 +149,7 @@ JSON形式:
       return res.status(500).json({ error: "Failed to parse end session payload" });
     }
 
-    const latestMemory = {
+    const memory = {
       summary: parsed.summary.trim(),
       next_action: parsed.next_action.trim(),
       // //***変更箇所**** ここから：フリートーク向けの相棒自身の一言（ペルソナ反映）
@@ -159,8 +159,8 @@ JSON形式:
       created_at: new Date().toISOString()
     };
 
-    // //***変更箇所**** ここから：ユーザー別・現在モードのキーに保存
-    await writeLatestMemory(userId, latestMemory, latestMemory.mode);
+    // //***変更箇所**** ここから：上書きせず、日付つきの記憶として積み重ねる
+    const latestMemory = await addMemory(userId, memory);
     // //***変更箇所**** ここまで
 
     return res.status(200).json({

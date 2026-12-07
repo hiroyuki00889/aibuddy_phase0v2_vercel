@@ -32,9 +32,9 @@ mock.module(at("lib/rateLimit.js"), {
 });
 mock.module(at("lib/memoryStore.js"), {
   namedExports: {
+    listMemories: async () => [],
     readLatestMemory: async () => null,
-    writeLatestMemory: async () => {},
-    deleteLatestMemory: async () => {}
+    addMemory: async (_userId, memory) => ({ id: "eval-memory", ...memory })
   }
 });
 

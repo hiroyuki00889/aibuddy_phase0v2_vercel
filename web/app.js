@@ -269,8 +269,7 @@ async function apiChat() {
             durationSeconds: wall.durationSeconds
           }
         : undefined,
-      //latestMemoryを会話APIへ渡す
-      latestMemory,
+      // 記憶はサーバー側で読むので送らない
       persona
     })
   });
@@ -887,9 +886,27 @@ const memoryStatusEl = document.getElementById("memoryStatus");
 
 const MEMORY_MODE_LABELS = { wall5: "整理&GO！", free: "フリートーク" };
 
-async function apiDeleteMemory(target) {
+// //***変更箇所**** ここから：日付つきで積み重ねた記憶の一覧と、1件ずつの削除
+async function apiListMemories() {
   const authHeaders = await window.getClerkAuthHeaders();
-  const res = await fetch(`${API_BASE}/api/memory/latest?mode=${encodeURIComponent(target)}`, {
+  const res = await fetch(`${API_BASE}/api/memory/entries`, {
+    method: "GET",
+    cache: "no-store",
+    headers: { ...authHeaders }
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text);
+  }
+
+  return await res.json();
+}
+
+// id：記憶1件のid、または "all"
+async function apiDeleteMemory(id) {
+  const authHeaders = await window.getClerkAuthHeaders();
+  const res = await fetch(`${API_BASE}/api/memory/entries?id=${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: { ...authHeaders }
   });
@@ -924,22 +941,20 @@ function addMemoryLine(parent, label, text) {
 
 function renderMemoryList(memories) {
   memoryListEl.innerHTML = "";
-  const savedModes = Object.keys(memories).filter((m) => memories[m]?.summary);
 
-  if (savedModes.length === 0) {
+  if (memories.length === 0) {
     const empty = document.createElement("p");
     empty.className = "memoryEmpty";
     empty.textContent = "まだ覚えていることはありません。";
     memoryListEl.appendChild(empty);
   }
 
-  for (const m of savedModes) {
-    const memory = memories[m];
+  for (const memory of memories) {
     const item = document.createElement("div");
     item.className = "memoryItem";
 
     const title = document.createElement("h4");
-    title.textContent = MEMORY_MODE_LABELS[m];
+    title.textContent = MEMORY_MODE_LABELS[memory.mode] || MEMORY_MODE_LABELS.free;
     item.appendChild(title);
 
     const dateText = formatMemoryDate(memory.created_at);
@@ -950,8 +965,8 @@ function renderMemoryList(memories) {
       item.appendChild(date);
     }
 
-    addMemoryLine(item, "前回の話", memory.summary);
-    if (m === "wall5") {
+    addMemoryLine(item, "話したこと", memory.summary);
+    if (memory.mode === "wall5") {
       addMemoryLine(item, "次の一手", memory.next_action);
     } else {
       addMemoryLine(item, "mybo！のひとこと", memory.companion_note);
@@ -961,13 +976,13 @@ function renderMemoryList(memories) {
     deleteBtn.type = "button";
     deleteBtn.className = "btn ghost memoryDeleteBtn";
     deleteBtn.textContent = "これを忘れてもらう";
-    deleteBtn.addEventListener("click", () => deleteMemory(m));
+    deleteBtn.addEventListener("click", () => deleteMemory(memory));
     item.appendChild(deleteBtn);
 
     memoryListEl.appendChild(item);
   }
 
-  memoryDeleteAllBtn.classList.toggle("hidden", savedModes.length < 2);
+  memoryDeleteAllBtn.classList.toggle("hidden", memories.length < 2);
 }
 
 async function loadMemoryPanel() {
@@ -976,14 +991,8 @@ async function loadMemoryPanel() {
   memoryDeleteAllBtn.classList.add("hidden");
 
   try {
-    const [wall5Res, freeRes] = await Promise.all([
-      apiGetLatestMemory("wall5"),
-      apiGetLatestMemory("free")
-    ]);
-    renderMemoryList({
-      wall5: wall5Res?.latest_memory ?? null,
-      free: freeRes?.latest_memory ?? null
-    });
+    const data = await apiListMemories();
+    renderMemoryList(Array.isArray(data?.memories) ? data.memories : []);
     setMemoryStatus("");
   } catch (e) {
     console.error("memory panel load failed:", e);
@@ -991,15 +1000,17 @@ async function loadMemoryPanel() {
   }
 }
 
-async function deleteMemory(target) {
-  const label = target === "all" ? "すべての記憶" : `${MEMORY_MODE_LABELS[target]}の記憶`;
+// memory：記憶1件、または "all"
+async function deleteMemory(memory) {
+  const isAll = memory === "all";
+  const label = isAll ? "すべての記憶" : "この記憶";
   if (!confirm(`${label}を消します。消した記憶は元に戻せません。よろしいですか？`)) return;
 
   setMemoryStatus("消しています…");
   try {
-    await apiDeleteMemory(target);
-    // 今のモードの記憶を消したら、この後の会話にも使わないようにする
-    if (target === "all" || target === mode) {
+    await apiDeleteMemory(isAll ? "all" : memory.id);
+    // 冒頭のあいさつに使っている記憶を消したら、この後も使わないようにする
+    if (isAll || memory.id === latestMemory?.id) {
       latestMemory = null;
     }
     await loadMemoryPanel();
