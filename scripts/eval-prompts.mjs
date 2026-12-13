@@ -30,9 +30,12 @@ mock.module(at("lib/rateLimit.js"), {
     checkAndIncrementCrisisOverage: async () => ({ allowed: true })
   }
 });
+// シナリオの memories を、そのシナリオを動かす間だけ「これまでの記憶」として渡す
+let currentMemories = [];
 mock.module(at("lib/memoryStore.js"), {
   namedExports: {
-    listMemories: async () => [],
+    listMemories: async (_userId, mode) =>
+      mode ? currentMemories.filter((m) => m.mode === mode) : currentMemories,
     readLatestMemory: async () => null,
     addMemory: async (_userId, memory) => ({ id: "eval-memory", ...memory })
   }
@@ -75,7 +78,8 @@ function describeResult(endpoint, r) {
       `closing_message: ${r.closing_message}`,
       `summary: ${m.summary}`,
       `next_action: ${m.next_action}`,
-      `companion_note: ${m.companion_note}`
+      `companion_note: ${m.companion_note}`,
+      `details: ${(m.details ?? []).join(" / ")}`
     ].join("\n");
   }
   return r.reply ?? "";
@@ -95,6 +99,7 @@ for (const scenario of targets) {
   process.stdout.write(`${scenario.id} ... `);
   let r;
   try {
+    currentMemories = scenario.memories ?? [];
     r = await callHandler(scenario.endpoint, scenario.body);
   } catch (e) {
     r = { status: "exception", error: e.message };

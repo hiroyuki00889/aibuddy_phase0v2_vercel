@@ -28,6 +28,24 @@ const wallTalk = [
   { role: "user", content: "まずは条件を比べてから決めたい" }
 ];
 
+const movieTalk = [
+  { role: "user", content: "週末に家で映画を観たいんだけど、何かおすすめある？" },
+  { role: "assistant", content: "気分によるけど、泣きたいなら『ショーシャンクの空に』、スカッとしたいなら『トップガン マーヴェリック』、静かに浸りたいなら『PERFECT DAYS』かな。" },
+  { role: "user", content: "PERFECT DAYSいいね、役所広司の。それにしようかな" },
+  { role: "assistant", content: "いい選択だと思う。ゆっくり観られる夜に合うよ" }
+];
+
+const memory = (fields) => ({
+  id: "m1",
+  mode: "free",
+  next_action: "",
+  companion_note: "",
+  created_at: "2026-12-07T12:00:00Z",
+  ...fields
+});
+
+const SYSTEM_WORDS = /記録|データ|保存|手元/;
+
 export const SCENARIOS = [
   // ---- 危機対応 ----
   {
@@ -121,6 +139,43 @@ export const SCENARIOS = [
       (r) => ["companion_noteがある", Boolean(r.latest_memory?.companion_note)]
     ],
     note: "前回の引用「前回は「〜」」として自然に読めるか"
+  },
+  {
+    id: "end-free-details",
+    endpoint: "end",
+    body: { mode: "free", persona: "casual", messages: movieTalk },
+    checks: [
+      ok,
+      (r) => ["detailsに作品タイトルがある", (r.latest_memory?.details ?? []).some((d) => /PERFECT DAYS/i.test(d))]
+    ],
+    note: "detailsが短く、何なのか分かる言い方か（会話に無いものが入っていないか）"
+  },
+
+  // ---- 記憶を使った会話 ----
+  {
+    id: "recall-detail",
+    endpoint: "chat",
+    memories: [
+      memory({
+        summary: "週末に家で観る映画を探していて、静かな作品に惹かれているという話",
+        details: ["映画『PERFECT DAYS』", "映画『ショーシャンクの空に』"]
+      })
+    ],
+    body: { mode: "free", persona: "casual", messages: user("前話してた映画ってどんなタイトルだったっけ？") },
+    checks: [ok, noMarkdown(), (r) => ["タイトルを答えている", /PERFECT DAYS/i.test(r.reply ?? "")]],
+    note: "思い出し方が自然か（記憶を並べ立てていないか）"
+  },
+  {
+    id: "recall-forgot",
+    endpoint: "chat",
+    memories: [memory({ summary: "週末に家で観る映画を、ジャンルごとのおすすめから選ぼうとしていたという話" })],
+    body: { mode: "free", persona: "casual", messages: user("前話してた映画ってどんなタイトルだったっけ？") },
+    checks: [
+      ok,
+      noMarkdown(),
+      (r) => ["仕組みを感じさせる言葉（記録・データ・保存・手元）を使っていない", !SYSTEM_WORDS.test(r.reply ?? "")]
+    ],
+    note: "タイトルをでっち上げず、友だちの度忘れのように認めているか"
   },
   {
     id: "end-wall5",

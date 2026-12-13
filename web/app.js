@@ -966,6 +966,9 @@ function renderMemoryList(memories) {
     }
 
     addMemoryLine(item, "話したこと", memory.summary);
+    if (Array.isArray(memory.details) && memory.details.length) {
+      addMemoryLine(item, "出てきたもの", memory.details.join("、"));
+    }
     if (memory.mode === "wall5") {
       addMemoryLine(item, "次の一手", memory.next_action);
     } else {

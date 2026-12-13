@@ -69,7 +69,8 @@ JSON形式:
   "closing_message": "string",
   "summary": "string",
   "next_action": "string",
-  "companion_note": "string"
+  "companion_note": "string",
+  "details": ["string"]
 }
 
 ルール:
@@ -102,6 +103,13 @@ JSON形式:
   - 説教や評価、アドバイスにはしない
   - 30〜60文字程度
 
+- details:
+  - あとで「あの〇〇」と言えるように、会話に出てきた具体的なものを最大5つ
+  - 作品のタイトル、人の名前、店や場所、商品名、日付や数字など、要約では落ちてしまう固有の言葉を優先する
+  - mybo！が挙げた候補（おすすめの作品など）は、ユーザーが反応したものを優先し、なければ主なものを入れる
+  - 1つ30文字以内で、「映画『〇〇』」「同僚の〇〇さん」のように何なのか分かる短い言い方にする
+  - 会話に出てこなかったことは書かない。該当がなければ空の配列 []
+
 - 壁打ちモードなら、整理結果と次の一手を重視
 - フリートークなら、中心話題と相棒自身の感想を重視
 
@@ -130,7 +138,7 @@ JSON形式:
           { role: "system", content: MODE_CONTEXT },
           ...(PERSONA_CONTEXT ? [{ role: "system", content: PERSONA_CONTEXT }] : []),
           ...conversation,
-          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note）だけを出力してください。" }
+          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note・details）だけを出力してください。" }
         ]
       }
     });
@@ -154,6 +162,14 @@ JSON形式:
       next_action: parsed.next_action.trim(),
       // //***変更箇所**** ここから：フリートーク向けの相棒自身の一言（ペルソナ反映）
       companion_note: typeof parsed.companion_note === "string" ? parsed.companion_note.trim() : "",
+      // //***変更箇所**** ここまで
+      // //***変更箇所**** ここから：要約では落ちる具体的な言葉（タイトル・名前など）を最大5つ
+      details: Array.isArray(parsed.details)
+        ? parsed.details
+            .filter((d) => typeof d === "string" && d.trim())
+            .map((d) => d.trim().slice(0, 40))
+            .slice(0, 5)
+        : [],
       // //***変更箇所**** ここまで
       mode: mode === "wall5" ? "wall5" : "free",
       created_at: new Date().toISOString()

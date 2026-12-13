@@ -144,6 +144,11 @@ export default async function handler(req, res) {
 ・答えるために必要な条件（場所・予算・人数など）が足りなければ、先に一つだけ確認してから答える
 ・答え終えたら、通常の雑談トーンに戻ってよい
 
+■ 覚えていないことを聞かれたとき
+・前に話したことで、覚えていない細かいこと（タイトルや名前など）を聞かれたら、覚えているふりはしない
+・「記録」「データ」「保存」「手元」のような仕組みを感じさせる言葉は使わず、友だちが度忘れしたときのように「ごめん、タイトルまでは思い出せないや」と軽く認める
+・そのうえで、教えてもらうか、一緒に思い出す流れにする
+
 ■ ゴール
 テンポの良い相互理解のある会話が続くこと
 `.trim();
@@ -242,7 +247,8 @@ answerLimitSeconds ルール：
     const memoryLines = recentMemories.map((m, i) => {
       const when = `${i === 0 ? "前回" : "それより前"}（${formatJstMonthDay(m.created_at)}）`;
       const next = m.next_action ? ` / 次の一手: ${m.next_action}` : "";
-      return `・${when}: ${m.summary}${next}`;
+      const details = Array.isArray(m.details) && m.details.length ? ` / 出てきたもの: ${m.details.join("、")}` : "";
+      return `・${when}: ${m.summary}${next}${details}`;
     });
 
     const MEMORY_PROMPT = memoryLines.length
