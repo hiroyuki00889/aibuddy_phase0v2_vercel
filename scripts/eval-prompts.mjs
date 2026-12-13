@@ -30,13 +30,21 @@ mock.module(at("lib/rateLimit.js"), {
     checkAndIncrementCrisisOverage: async () => ({ allowed: true })
   }
 });
-// シナリオの memories を、そのシナリオを動かす間だけ「これまでの記憶」として渡す
+// シナリオの memories・facts を、そのシナリオを動かす間だけ「これまでの記憶」として渡す
+// 「今日を閉じる」で更新される「あなたのこと」は保存せず、結果に載せて確認する
 let currentMemories = [];
+let currentFacts = [];
+let lastFactsUpdate = null;
 mock.module(at("lib/memoryStore.js"), {
   namedExports: {
     listMemories: async (_userId, mode) =>
       mode ? currentMemories.filter((m) => m.mode === mode) : currentMemories,
     readLatestMemory: async () => null,
+    listFacts: async () => currentFacts,
+    updateFacts: async (_userId, update) => {
+      lastFactsUpdate = update;
+      return currentFacts;
+    },
     addMemory: async (_userId, memory) => ({ id: "eval-memory", ...memory })
   }
 });
@@ -66,8 +74,9 @@ async function callHandler(endpoint, body) {
       return this;
     }
   };
+  lastFactsUpdate = null;
   await handlers[endpoint]({ method: "POST", body }, res);
-  return result;
+  return result && { ...result, factsUpdate: lastFactsUpdate };
 }
 
 function describeResult(endpoint, r) {
@@ -79,7 +88,9 @@ function describeResult(endpoint, r) {
       `summary: ${m.summary}`,
       `next_action: ${m.next_action}`,
       `companion_note: ${m.companion_note}`,
-      `details: ${(m.details ?? []).join(" / ")}`
+      `details: ${(m.details ?? []).join(" / ")}`,
+      `facts_add: ${(r.factsUpdate?.add ?? []).join(" / ")}`,
+      `facts_remove: ${(r.factsUpdate?.removeIds ?? []).join(" / ")}`
     ].join("\n");
   }
   return r.reply ?? "";
@@ -100,6 +111,7 @@ for (const scenario of targets) {
   let r;
   try {
     currentMemories = scenario.memories ?? [];
+    currentFacts = (scenario.facts ?? []).map((text, i) => ({ id: `f${i + 1}`, text }));
     r = await callHandler(scenario.endpoint, scenario.body);
   } catch (e) {
     r = { status: "exception", error: e.message };

@@ -881,6 +881,7 @@ function switchMyPage(pageName) {
 
 // //***変更箇所**** ここから：覚えていること（記憶の確認と削除）
 const memoryListEl = document.getElementById("memoryList");
+const factListEl = document.getElementById("factList");
 const memoryDeleteAllBtn = document.getElementById("memoryDeleteAllBtn");
 const memoryStatusEl = document.getElementById("memoryStatus");
 
@@ -903,10 +904,10 @@ async function apiListMemories() {
   return await res.json();
 }
 
-// id：記憶1件のid、または "all"
-async function apiDeleteMemory(id) {
+// query：{ id: 記憶1件のid または "all" } / { fact: あなたのこと1件のid }
+async function apiDeleteMemory(query) {
   const authHeaders = await window.getClerkAuthHeaders();
-  const res = await fetch(`${API_BASE}/api/memory/entries?id=${encodeURIComponent(id)}`, {
+  const res = await fetch(`${API_BASE}/api/memory/entries?${new URLSearchParams(query)}`, {
     method: "DELETE",
     headers: { ...authHeaders }
   });
@@ -938,6 +939,52 @@ function addMemoryLine(parent, label, text) {
   p.appendChild(document.createTextNode(text));
   parent.appendChild(p);
 }
+
+// //***変更箇所**** ここから：あなたのこと（その人について覚えていること）
+function renderFactList(facts) {
+  factListEl.innerHTML = "";
+
+  if (facts.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "memoryEmpty";
+    empty.textContent = "まだ覚えていることはありません。";
+    factListEl.appendChild(empty);
+    return;
+  }
+
+  for (const fact of facts) {
+    const item = document.createElement("li");
+    item.className = "factItem";
+
+    const text = document.createElement("span");
+    text.textContent = fact.text;
+    item.appendChild(text);
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn ghost memoryDeleteBtn";
+    deleteBtn.textContent = "忘れてもらう";
+    deleteBtn.addEventListener("click", () => deleteFact(fact));
+    item.appendChild(deleteBtn);
+
+    factListEl.appendChild(item);
+  }
+}
+
+async function deleteFact(fact) {
+  if (!confirm(`「${fact.text}」を消します。消した記憶は元に戻せません。よろしいですか？`)) return;
+
+  setMemoryStatus("消しています…");
+  try {
+    await apiDeleteMemory({ fact: fact.id });
+    await loadMemoryPanel();
+    setMemoryStatus(`「${fact.text}」を忘れました。`);
+  } catch (e) {
+    console.error("fact delete failed:", e);
+    setMemoryStatus("消せませんでした。時間をおいて、もう一度お試しください。");
+  }
+}
+// //***変更箇所**** ここまで
 
 function renderMemoryList(memories) {
   memoryListEl.innerHTML = "";
@@ -985,17 +1032,21 @@ function renderMemoryList(memories) {
     memoryListEl.appendChild(item);
   }
 
-  memoryDeleteAllBtn.classList.toggle("hidden", memories.length < 2);
 }
 
 async function loadMemoryPanel() {
   setMemoryStatus("読み込み中です…");
   memoryListEl.innerHTML = "";
+  factListEl.innerHTML = "";
   memoryDeleteAllBtn.classList.add("hidden");
 
   try {
     const data = await apiListMemories();
-    renderMemoryList(Array.isArray(data?.memories) ? data.memories : []);
+    const memories = Array.isArray(data?.memories) ? data.memories : [];
+    const facts = Array.isArray(data?.facts) ? data.facts : [];
+    renderFactList(facts);
+    renderMemoryList(memories);
+    memoryDeleteAllBtn.classList.toggle("hidden", memories.length + facts.length < 2);
     setMemoryStatus("");
   } catch (e) {
     console.error("memory panel load failed:", e);
@@ -1006,12 +1057,12 @@ async function loadMemoryPanel() {
 // memory：記憶1件、または "all"
 async function deleteMemory(memory) {
   const isAll = memory === "all";
-  const label = isAll ? "すべての記憶" : "この記憶";
+  const label = isAll ? "すべての記憶（あなたのことも含む）" : "この記憶";
   if (!confirm(`${label}を消します。消した記憶は元に戻せません。よろしいですか？`)) return;
 
   setMemoryStatus("消しています…");
   try {
-    await apiDeleteMemory(isAll ? "all" : memory.id);
+    await apiDeleteMemory({ id: isAll ? "all" : memory.id });
     // 冒頭のあいさつに使っている記憶を消したら、この後も使わないようにする
     if (isAll || memory.id === latestMemory?.id) {
       latestMemory = null;

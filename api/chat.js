@@ -15,7 +15,7 @@ import { getPersonaPrompt } from "../lib/personas.js";
 import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js";
 import { callChatCompletions } from "../lib/openai.js";
 import { reportError } from "../lib/monitoring.js";
-import { listMemories } from "../lib/memoryStore.js";
+import { listFacts, listMemories } from "../lib/memoryStore.js";
 
 // 会話に使う記憶の件数（今のモードの新しいものから）
 const RECENT_MEMORY_COUNT = 3;
@@ -238,10 +238,14 @@ answerLimitSeconds ルール：
     // //***変更箇所**** ここから：積み重ねた記憶のうち、今のモードの新しいものを数件プロンプトへ追加
     // 記憶はブラウザから受け取らず、サーバー側で読む（読めなくても会話は止めない）
     let recentMemories = [];
+    let facts = [];
     try {
-      recentMemories = (await listMemories(userId, isWall5 ? "wall5" : "free")).slice(0, RECENT_MEMORY_COUNT);
+      [recentMemories, facts] = await Promise.all([
+        listMemories(userId, isWall5 ? "wall5" : "free").then((m) => m.slice(0, RECENT_MEMORY_COUNT)),
+        listFacts(userId)
+      ]);
     } catch (e) {
-      console.error("listMemories failed:", e);
+      console.error("memory load failed:", e);
     }
 
     const memoryLines = recentMemories.map((m, i) => {
@@ -262,6 +266,18 @@ ${memoryLines.join("\n")}
 記憶をまとめて並べ立てたり、進捗確認を押しつけたり、責めたりしないこと。
 `.trim()
       : "";
+
+    // その人について覚えていること（呼び方・仕事・好きなものなど）
+    const FACTS_PROMPT = facts.length
+      ? `
+【この人について知っていること】
+${facts.map((f) => `・${f.text}`).join("\n")}
+
+会話の流れの中で、さりげなく活かす（呼び方、好きなものに絡めた一言など）。
+一覧を読み上げたり、毎回「〜って言ってたよね」と確認したりしない。
+前に聞いたことなので、今の話と食い違うときは今の話を優先する。
+`.trim()
+      : "";
     // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：SYSTEM_PROMPTの組み立て
@@ -269,6 +285,7 @@ ${memoryLines.join("\n")}
       !isWall5 ? PERSONA_PROMPT : "",
       isWall5 ? WALL_PROMPT : FREE_TALK_PROMPT,
       wallMeta.trim(),
+      FACTS_PROMPT,
       MEMORY_PROMPT,
       isCrisis ? CRISIS_PROMPT : ""
     ]

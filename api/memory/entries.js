@@ -1,7 +1,9 @@
-import { deleteMemory, listMemories } from "../../lib/memoryStore.js";
+import { deleteAllFacts, deleteFact, deleteMemory, listFacts, listMemories } from "../../lib/memoryStore.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
 
-// マイページ「覚えていること」用：記憶の一覧（新しい順）と、1件ずつ・すべての削除
+// マイページ「覚えていること」用
+// GET：会話ごとの記憶（memories）と、その人について覚えていること（facts）を新しい順で返す
+// DELETE：?id=記憶のid / ?fact=覚えていることのid / ?id=all ですべて（両方）
 export default async function handler(req, res) {
   const userId = await getClerkUserId(req);
 
@@ -11,17 +13,24 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      const memories = await listMemories(userId);
-      return res.status(200).json({ memories });
+      const [memories, facts] = await Promise.all([listMemories(userId), listFacts(userId)]);
+      return res.status(200).json({ memories, facts });
     }
 
     if (req.method === "DELETE") {
       const id = typeof req.query?.id === "string" ? req.query.id : "";
-      if (!id) {
-        return res.status(400).json({ error: "id is required (or all)" });
+      const factId = typeof req.query?.fact === "string" ? req.query.fact : "";
+
+      if (id === "all") {
+        await Promise.all([deleteMemory(userId, "all"), deleteAllFacts(userId)]);
+      } else if (id) {
+        await deleteMemory(userId, id);
+      } else if (factId) {
+        await deleteFact(userId, factId);
+      } else {
+        return res.status(400).json({ error: "id or fact is required" });
       }
-      await deleteMemory(userId, id);
-      return res.status(200).json({ deleted: id });
+      return res.status(200).json({ deleted: id || factId });
     }
 
     return res.status(405).json({ error: "Method not allowed" });

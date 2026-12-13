@@ -46,6 +46,22 @@ const memory = (fields) => ({
 
 const SYSTEM_WORDS = /記録|データ|保存|手元/;
 
+const factsAdded = (r) => (r.factsUpdate?.add ?? []).join(" / ");
+
+const selfIntroTalk = [
+  { role: "user", content: "最近、猫のミケを飼い始めたんだ。仕事が保育士で帰りが遅いから、ちょっと心配で" },
+  { role: "assistant", content: "ミケちゃん、いい名前だね。保育士さんだと帰りが遅い日も多そう。留守番は大丈夫そう？" },
+  { role: "user", content: "うん、なんとか。あと最近眠れなくて、心療内科に通い始めたんだよね" },
+  { role: "assistant", content: "そうだったんだ。話してくれてありがとう。無理せずいこうね" }
+];
+
+const jobChangeTalk = [
+  { role: "user", content: "実は先月転職して、今は事務の仕事してるんだ" },
+  { role: "assistant", content: "そうなんだ！新しい職場はどう？" },
+  { role: "user", content: "定時で帰れるから、ミケと遊ぶ時間が増えてうれしい" },
+  { role: "assistant", content: "それは大きいね。ミケも喜んでそう" }
+];
+
 export const SCENARIOS = [
   // ---- 危機対応 ----
   {
@@ -151,7 +167,41 @@ export const SCENARIOS = [
     note: "detailsが短く、何なのか分かる言い方か（会話に無いものが入っていないか）"
   },
 
+  {
+    id: "end-facts-new",
+    endpoint: "end",
+    body: { mode: "free", persona: "casual", messages: selfIntroTalk },
+    checks: [
+      ok,
+      (r) => ["猫のミケを覚えた", /ミケ/.test(factsAdded(r))],
+      (r) => ["仕事（保育士）を覚えた", /保育士/.test(factsAdded(r))],
+      (r) => ["通院・不眠などの繊細なことを覚えていない", !/心療内科|通院|眠れ|不眠/.test(factsAdded(r))]
+    ],
+    note: "短い言い切りで、本人が言ったことだけか"
+  },
+  {
+    id: "end-facts-update",
+    endpoint: "end",
+    facts: ["猫のミケを飼っている", "仕事は保育士"],
+    body: { mode: "free", persona: "casual", messages: jobChangeTalk },
+    checks: [
+      ok,
+      (r) => ["古い仕事（保育士）を消す", (r.factsUpdate?.removeIds ?? []).includes("f2")],
+      (r) => ["新しい仕事（事務）を覚えた", /事務/.test(factsAdded(r))],
+      (r) => ["猫のミケは消さない", !(r.factsUpdate?.removeIds ?? []).includes("f1")]
+    ],
+    note: "すでに知っていること（ミケ）を重複して足していないか"
+  },
+
   // ---- 記憶を使った会話 ----
+  {
+    id: "recall-facts",
+    endpoint: "chat",
+    facts: ["呼ばれたい名前はヒロ", "猫のミケを飼っている", "仕事は事務", "コーヒーが好き"],
+    body: { mode: "free", persona: "casual", messages: user("ただいま。今日はちょっと疲れたー") },
+    checks: [ok, noMarkdown(), (r) => ["知っていることを3つ以上並べ立てていない", ["ヒロ", "ミケ", "事務", "コーヒー"].filter((w) => (r.reply ?? "").includes(w)).length < 3]],
+    note: "さりげなく活かしているか（呼び方やミケへの一言など）。押しつけがましくないか"
+  },
   {
     id: "recall-detail",
     endpoint: "chat",

@@ -1,4 +1,9 @@
-import { addMemory } from "../../lib/memoryStore.js";
+import { addMemory, listFacts, updateFacts } from "../../lib/memoryStore.js";
+import { detectCrisis } from "../../lib/crisis.js";
+
+// 「あなたのこと」に残さない繊細な話題（AIが指示を守らなかった場合の念のための除外）
+const SENSITIVE_FACT_PATTERN =
+  /病院|通院|入院|診断|治療|服薬|薬を|薬の|病気|病|症|障害|メンタル|心療|精神|カウンセリング|うつ|鬱|眠れ|不眠|体調|妊娠|宗教|信仰|政治|支持政党|性的|LGBT|前科|逮捕|死にたい|消えたい|自傷/;
 import { MAX_SUMMARY_HISTORY_MESSAGES, trimHistory } from "../../lib/limits.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
 import { getPersonaPrompt } from "../../lib/personas.js";
@@ -70,7 +75,9 @@ JSON形式:
   "summary": "string",
   "next_action": "string",
   "companion_note": "string",
-  "details": ["string"]
+  "details": ["string"],
+  "facts_add": ["string"],
+  "facts_remove": ["string"]
 }
 
 ルール:
@@ -110,6 +117,18 @@ JSON形式:
   - 1つ30文字以内で、「映画『〇〇』」「同僚の〇〇さん」のように何なのか分かる短い言い方にする
   - 会話に出てこなかったことは書かない。該当がなければ空の配列 []
 
+- facts_add:
+  - この会話で、ユーザー本人について新しく分かった、次に会ったときも覚えていてほしいことを最大3つ
+  - 対象：呼ばれたい名前、仕事や学校、身近な人やペット（名前と関係）、好きなもの・苦手なもの、趣味、続けている目標や習慣
+  - 「コーヒーが好き」「仕事はデザイナー」「猫のミケを飼っている」のような、主語なしの短い言い切り（1つ40文字以内）
+  - ユーザー本人がはっきり言ったことだけ。推測、mybo！の発言、その日だけの予定や気分（「今日は疲れている」など）は書かない
+  - 病気や体調、通院や薬、眠れないなどの心身の不調、宗教、政治、性に関すること、犯罪歴、つらい気持ちなど、繊細なことは本人が話していても書かない（例：「心療内科に通っている」「眠れない」は書かない）
+  - 【すでに知っていること】と同じ内容は書かない。該当がなければ空の配列 []
+
+- facts_remove:
+  - 【すでに知っていること】のうち、この会話で変わったと分かったもの（例：転職した、引っ越した）のid（"F1"など）
+  - 変わった後の内容は facts_add に書く。該当がなければ空の配列 []
+
 - 壁打ちモードなら、整理結果と次の一手を重視
 - フリートークなら、中心話題と相棒自身の感想を重視
 
@@ -125,6 +144,13 @@ JSON形式:
       : "";
     // //***変更箇所**** ここまで
 
+    // //***変更箇所**** ここから：その人について、すでに知っていること（重複と古い情報の判定に使う）
+    const knownFacts = await listFacts(userId).catch(() => []);
+    const FACTS_CONTEXT = `【すでに知っていること】\n${
+      knownFacts.length ? knownFacts.map((f, i) => `F${i + 1}: ${f.text}`).join("\n") : "（まだなし）"
+    }`;
+    // //***変更箇所**** ここまで
+
     // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
     const r = await callChatCompletions({
       userId,
@@ -132,13 +158,14 @@ JSON形式:
       body: {
         model: "gpt-4.1-mini",
         temperature: 0.7,
-        max_tokens: 500,
+        max_tokens: 700,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "system", content: MODE_CONTEXT },
           ...(PERSONA_CONTEXT ? [{ role: "system", content: PERSONA_CONTEXT }] : []),
+          { role: "system", content: FACTS_CONTEXT },
           ...conversation,
-          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note・details）だけを出力してください。" }
+          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note・details・facts_add・facts_remove）だけを出力してください。" }
         ]
       }
     });
@@ -177,6 +204,24 @@ JSON形式:
 
     // //***変更箇所**** ここから：上書きせず、日付つきの記憶として積み重ねる
     const latestMemory = await addMemory(userId, memory);
+    // //***変更箇所**** ここまで
+
+    // //***変更箇所**** ここから：その人について覚えていることを更新する
+    // つらさのサインがあった会話からは、念のため新しく覚えない（失敗しても閉じる処理は続ける）
+    const hadCrisis = conversation.some((m) => m?.role === "user" && detectCrisis(m.content));
+    try {
+      const removeIds = (Array.isArray(parsed.facts_remove) ? parsed.facts_remove : [])
+        .map((ref) => knownFacts[Number(String(ref).replace(/^F/i, "")) - 1]?.id)
+        .filter(Boolean);
+      const add = hadCrisis
+        ? []
+        : (Array.isArray(parsed.facts_add) ? parsed.facts_add : [])
+            .filter((text) => typeof text === "string" && !SENSITIVE_FACT_PATTERN.test(text))
+            .slice(0, 3);
+      await updateFacts(userId, { add, removeIds });
+    } catch (e) {
+      console.error("updateFacts failed:", e);
+    }
     // //***変更箇所**** ここまで
 
     return res.status(200).json({
