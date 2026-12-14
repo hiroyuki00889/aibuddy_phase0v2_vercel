@@ -1,9 +1,10 @@
 import { deleteAllFacts, deleteFact, deleteMemory, listFacts, listMemories } from "../../lib/memoryStore.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
+import { updateProfile } from "../../lib/profileStore.js";
 
 // マイページ「覚えていること」用
 // GET：会話ごとの記憶（memories）と、その人について覚えていること（facts）を新しい順で返す
-// DELETE：?id=記憶のid / ?fact=覚えていることのid / ?id=all ですべて（両方）
+// DELETE：?id=記憶のid / ?fact=覚えていることのid / ?id=all ですべて（両方。呼び方などの設定は残す）
 export default async function handler(req, res) {
   const userId = await getClerkUserId(req);
 
@@ -23,6 +24,8 @@ export default async function handler(req, res) {
 
       if (id === "all") {
         await Promise.all([deleteMemory(userId, "all"), deleteAllFacts(userId)]);
+        // 次の会話で一度だけ「また一から」のあいさつをする
+        await updateProfile(userId, { fresh_start: true });
       } else if (id) {
         await deleteMemory(userId, id);
       } else if (factId) {

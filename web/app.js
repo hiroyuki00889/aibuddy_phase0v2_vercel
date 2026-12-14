@@ -62,6 +62,9 @@ let mode = "wall5";
 //Phase2の軽い記憶を保持
 let latestMemory = null;
 
+// 設定（呼び方など）。サーバーに保存し、記憶を消しても残る
+let profile = null;
+
 // 壁打ちタイマー（既定OFF：焦らず話したい人向け。ONにすると時間で区切って集中できる）
 const WALL_TIMER_ENABLED_KEY = "aibuddy:wallTimerEnabled";
 
@@ -251,6 +254,43 @@ async function apiGetLatestMemory(targetMode = mode) {
   return await res.json();
 }
 
+// //***変更箇所**** ここから：設定（呼び方など）のAPI
+async function apiGetProfile() {
+  const authHeaders = await window.getClerkAuthHeaders();
+  const res = await fetch(`${API_BASE}/api/profile`, {
+    method: "GET",
+    cache: "no-store",
+    headers: { ...authHeaders }
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text);
+  }
+
+  return await res.json();
+}
+
+async function apiUpdateProfile(changes) {
+  const authHeaders = await window.getClerkAuthHeaders();
+  const res = await fetch(`${API_BASE}/api/profile`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders
+    },
+    body: JSON.stringify(changes)
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text);
+  }
+
+  return await res.json();
+}
+// //***変更箇所**** ここまで
+
 async function apiChat() {
   const authHeaders = await window.getClerkAuthHeaders();
 
@@ -404,8 +444,9 @@ function buildMemoryIntro(memory) {
 
   // //***変更箇所**** ここから：フリートークは「次の一手」ではなく相棒自身の一言（ペルソナ反映）を出す
   const noteBlock = memory.companion_note ? `${memory.companion_note}\n\n` : "";
+  const nameCall = profile?.name ? `、${profile.name}` : "";
 
-  return `お帰りなさい！今日はどうだった？
+  return `お帰りなさい${nameCall}！今日はどうだった？
 
 前回は「${memory.summary}」
 
@@ -435,19 +476,141 @@ async function boot() {
 
   latestMemory = null;
 
-  try {
-    const memoryRes = await apiGetLatestMemory();
-    latestMemory = memoryRes?.latest_memory ?? null;
-  } catch (e) {
-    console.error("memory load failed:", e);
-    latestMemory = null;
+  // //***変更箇所**** ここから：記憶と設定（呼び方）を並べて読む。どちらかが失敗しても会話は始められるようにする
+  const [memoryRes, profileRes] = await Promise.allSettled([apiGetLatestMemory(), apiGetProfile()]);
+
+  if (memoryRes.status === "fulfilled") {
+    latestMemory = memoryRes.value?.latest_memory ?? null;
+  } else {
+    console.error("memory load failed:", memoryRes.reason);
   }
+
+  if (profileRes.status === "fulfilled") {
+    profile = profileRes.value?.profile ?? null;
+  } else {
+    console.error("profile load failed:", profileRes.reason);
+  }
+
+  // 呼び方をまだ聞いていなければ、最初に聞く（初めての人には自己紹介として）
+  if (profile && !profile.name && !profile.name_asked) {
+    addNameIntroCard();
+    return;
+  }
+
+  // 記憶をすべて消した後の、最初の会話だけ
+  if (profile?.fresh_start) {
+    profile.fresh_start = false;
+    apiUpdateProfile({ fresh_start: false }).catch((e) => console.error("profile update failed:", e));
+    addBubble(buildFreshStartGreeting(), "ai");
+    if (mode === "wall5") addStartGreeting();
+    return;
+  }
+  // //***変更箇所**** ここまで
 
   if (latestMemory) {
     addBubble(buildMemoryIntro(latestMemory), "ai");
     return;
   }
 
+  addStartGreeting();
+}
+
+// //***変更箇所**** ここから：呼び方を聞くカード（初回の自己紹介 / 設定で空にした後）
+function buildFreshStartGreeting() {
+  const name = profile?.name;
+  return name
+    ? `${name}、おかえり。
+前に話したことは忘れちゃったけど、${name}って呼ぶのはそのままにしてるよ。
+また、ここから一緒に話そう。`
+    : `おかえり。
+前に話したことは忘れちゃったけど、また、ここから一緒に話そう。`;
+}
+
+function addNameIntroCard() {
+  const isFirstMeeting = !profile?.introduced;
+
+  const card = document.createElement("form");
+  card.className = "nameCard";
+  card.noValidate = true;
+
+  const lead = document.createElement("p");
+  lead.textContent = isFirstMeeting
+    ? `はじめまして、mybo！だよ。
+これからいろいろ話せたらうれしいな。
+まずは、なんて呼んだらいいか教えてくれる？`
+    : "あらためてだけど、なんて呼んだらいいかな？";
+  card.appendChild(lead);
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 20;
+  input.placeholder = "例：ひろ、ヒロさん";
+  input.autocomplete = "nickname";
+  input.setAttribute("aria-label", "呼び方");
+  card.appendChild(input);
+
+  const actions = document.createElement("div");
+  actions.className = "nameCardActions";
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "submit";
+  saveBtn.className = "btn";
+  saveBtn.textContent = "この名前で呼んでね";
+  actions.appendChild(saveBtn);
+
+  const skipBtn = document.createElement("button");
+  skipBtn.type = "button";
+  skipBtn.className = "btn ghost";
+  skipBtn.textContent = "今はいいや";
+  actions.appendChild(skipBtn);
+
+  card.appendChild(actions);
+
+  const hint = document.createElement("p");
+  hint.className = "nameCardHint";
+  hint.textContent = "あとからマイページの「設定」で、いつでも変えられるよ。";
+  card.appendChild(hint);
+
+  card.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) {
+      hint.textContent = "呼び方を入れてね。決めないときは「今はいいや」で大丈夫。";
+      input.focus();
+      return;
+    }
+
+    saveBtn.disabled = true;
+    skipBtn.disabled = true;
+    try {
+      const data = await apiUpdateProfile({ name });
+      profile = data?.profile ?? { ...profile, name };
+      card.remove();
+      addBubble(`${profile.name}だね。よろしくね、${profile.name}！`, "ai");
+      addStartGreeting();
+    } catch (err) {
+      console.error("name save failed:", err);
+      hint.textContent = "うまく保存できなかった。少し待って、もう一度試してね。";
+      saveBtn.disabled = false;
+      skipBtn.disabled = false;
+    }
+  });
+
+  skipBtn.addEventListener("click", () => {
+    apiUpdateProfile({ skip_name: true }).catch((e) => console.error("profile update failed:", e));
+    profile = { ...profile, introduced: true, name_asked: true };
+    card.remove();
+    addBubble("わかった。呼び方を決めたくなったら、マイページの「設定」からいつでも教えてね。", "ai");
+    addStartGreeting();
+  });
+
+  chatEl.appendChild(card);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+// //***変更箇所**** ここまで
+
+// 最初のあいさつ（前回の記憶がないとき）
+function addStartGreeting() {
   if (mode === "wall5") {
     addBubble(
       // //***変更箇所**** ここから：機能名を変更、タイマーON/OFFで案内文を分岐
@@ -859,6 +1022,9 @@ function openMyPage() {
   if (document.getElementById("page-memory")?.classList.contains("active")) {
     loadMemoryPanel();
   }
+  if (document.getElementById("page-settings")?.classList.contains("active")) {
+    loadSettingsPanel();
+  }
 }
 
 function closeMyPage() {
@@ -877,7 +1043,46 @@ function switchMyPage(pageName) {
   if (pageName === "memory") {
     loadMemoryPanel();
   }
+  if (pageName === "settings") {
+    loadSettingsPanel();
+  }
 }
+
+// //***変更箇所**** ここから：設定（呼び方）
+const nameSettingForm = document.getElementById("nameSettingForm");
+const nameSettingInput = document.getElementById("nameSettingInput");
+const settingsStatusEl = document.getElementById("settingsStatus");
+
+async function loadSettingsPanel() {
+  settingsStatusEl.textContent = "読み込み中です…";
+  try {
+    const data = await apiGetProfile();
+    profile = data?.profile ?? profile;
+    nameSettingInput.value = profile?.name ?? "";
+    settingsStatusEl.textContent = "";
+  } catch (e) {
+    console.error("settings load failed:", e);
+    settingsStatusEl.textContent = "読み込めませんでした。時間をおいて、もう一度お試しください。";
+  }
+}
+
+nameSettingForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = nameSettingInput.value.trim();
+  settingsStatusEl.textContent = "保存しています…";
+  try {
+    const data = await apiUpdateProfile({ name: name || null });
+    profile = data?.profile ?? profile;
+    nameSettingInput.value = profile?.name ?? "";
+    settingsStatusEl.textContent = profile?.name
+      ? `保存しました。これからは「${profile.name}」と呼びます。`
+      : "呼び方を空にしました。次に話すときに、もう一度聞きます。";
+  } catch (err) {
+    console.error("settings save failed:", err);
+    settingsStatusEl.textContent = "保存できませんでした。時間をおいて、もう一度お試しください。";
+  }
+});
+// //***変更箇所**** ここまで
 
 // //***変更箇所**** ここから：覚えていること（記憶の確認と削除）
 const memoryListEl = document.getElementById("memoryList");
@@ -1058,7 +1263,8 @@ async function loadMemoryPanel() {
 async function deleteMemory(memory) {
   const isAll = memory === "all";
   const label = isAll ? "すべての記憶（あなたのことも含む）" : "この記憶";
-  if (!confirm(`${label}を消します。消した記憶は元に戻せません。よろしいですか？`)) return;
+  const keepNote = isAll ? "呼び方は「設定」に残ります。" : "";
+  if (!confirm(`${label}を消します。${keepNote}消した記憶は元に戻せません。よろしいですか？`)) return;
 
   setMemoryStatus("消しています…");
   try {

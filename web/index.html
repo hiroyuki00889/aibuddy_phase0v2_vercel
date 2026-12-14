@@ -273,6 +273,7 @@
         <nav class="myPageMenu" aria-label="マイページメニュー">
           <button class="myPageMenuItem" data-page="about">mybo！について</button>
           <button class="myPageMenuItem" data-page="memory">覚えていること</button>
+          <button class="myPageMenuItem" data-page="settings">設定</button>
           <button class="myPageMenuItem active" data-page="terms">利用規約</button>
           <button class="myPageMenuItem" data-page="privacy">プライバシーポリシー</button>
           <button class="myPageMenuItem" data-page="contact">お問い合わせ</button>
@@ -307,6 +308,19 @@
             <div id="memoryList" class="memoryList"></div>
             <button type="button" id="memoryDeleteAllBtn" class="btn ghost memoryDeleteAllBtn hidden">すべて忘れてもらう</button>
             <p id="memoryStatus" class="memoryStatus" role="status"></p>
+          </article>
+          <!-- //***変更箇所**** ここまで -->
+
+          <!-- //***変更箇所**** ここから：設定（呼び方） -->
+          <article id="page-settings" class="myPagePanel">
+            <h3>設定</h3>
+            <h4 class="memorySectionTitle">呼び方</h4>
+            <p>mybo！があなたを呼ぶときの名前です（20文字まで）。「覚えていること」をすべて消しても、ここに残ります。空にして保存すると、次に話すときにもう一度聞きます。</p>
+            <form id="nameSettingForm" class="settingRow" novalidate>
+              <input id="nameSettingInput" type="text" maxlength="20" placeholder="例：ひろ、ヒロさん" autocomplete="nickname" aria-label="呼び方" />
+              <button type="submit" class="btn">保存</button>
+            </form>
+            <p id="settingsStatus" class="memoryStatus" role="status"></p>
           </article>
           <!-- //***変更箇所**** ここまで -->
 

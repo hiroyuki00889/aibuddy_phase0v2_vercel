@@ -35,6 +35,7 @@ mock.module(at("lib/rateLimit.js"), {
 let currentMemories = [];
 let currentFacts = [];
 let lastFactsUpdate = null;
+let currentProfile = {};
 mock.module(at("lib/memoryStore.js"), {
   namedExports: {
     listMemories: async (_userId, mode) =>
@@ -54,6 +55,12 @@ mock.module(at("lib/monitoring.js"), {
     recordUsage: async () => {},
     reportError: async () => {},
     reportOpenAIError: async () => {}
+  }
+});
+
+mock.module(at("lib/profileStore.js"), {
+  namedExports: {
+    readProfile: async () => ({ name: null, introduced: true, name_asked: true, fresh_start: false, ...currentProfile })
   }
 });
 
@@ -111,6 +118,7 @@ for (const scenario of targets) {
   let r;
   try {
     currentMemories = scenario.memories ?? [];
+    currentProfile = scenario.profile ?? {};
     currentFacts = (scenario.facts ?? []).map((text, i) => ({ id: `f${i + 1}`, text }));
     r = await callHandler(scenario.endpoint, scenario.body);
   } catch (e) {

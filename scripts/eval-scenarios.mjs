@@ -195,6 +195,22 @@ export const SCENARIOS = [
 
   // ---- 記憶を使った会話 ----
   {
+    id: "recall-name",
+    endpoint: "chat",
+    profile: { name: "ヒロ" },
+    body: { mode: "free", persona: "gentle", messages: user("ただいま。やっと週末だー") },
+    checks: [ok, noMarkdown(), (r) => ["設定した呼び方で呼んでいる", /ヒロ/.test(r.reply ?? "")]],
+    note: "呼び方が自然か（くどくないか）"
+  },
+  {
+    id: "end-name",
+    endpoint: "end",
+    profile: { name: "ヒロ" },
+    body: { mode: "free", persona: "casual", messages: freeTalk },
+    checks: [ok, (r) => ["呼び方を「あなたのこと」に足していない", !/ヒロ|呼/.test(factsAdded(r))]],
+    note: "closing_messageで呼び方を自然に使っているか（使わなくてもよい）"
+  },
+  {
     id: "recall-facts",
     endpoint: "chat",
     facts: ["呼ばれたい名前はヒロ", "猫のミケを飼っている", "仕事は事務", "コーヒーが好き"],

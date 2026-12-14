@@ -16,6 +16,7 @@ import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js
 import { callChatCompletions } from "../lib/openai.js";
 import { reportError } from "../lib/monitoring.js";
 import { listFacts, listMemories } from "../lib/memoryStore.js";
+import { readProfile } from "../lib/profileStore.js";
 
 // 会話に使う記憶の件数（今のモードの新しいものから）
 const RECENT_MEMORY_COUNT = 3;
@@ -239,10 +240,12 @@ answerLimitSeconds ルール：
     // 記憶はブラウザから受け取らず、サーバー側で読む（読めなくても会話は止めない）
     let recentMemories = [];
     let facts = [];
+    let profile = null;
     try {
-      [recentMemories, facts] = await Promise.all([
+      [recentMemories, facts, profile] = await Promise.all([
         listMemories(userId, isWall5 ? "wall5" : "free").then((m) => m.slice(0, RECENT_MEMORY_COUNT)),
-        listFacts(userId)
+        listFacts(userId),
+        readProfile(userId)
       ]);
     } catch (e) {
       console.error("memory load failed:", e);
@@ -267,7 +270,15 @@ ${memoryLines.join("\n")}
 `.trim()
       : "";
 
-    // その人について覚えていること（呼び方・仕事・好きなものなど）
+    // 設定で決めてもらった呼び方
+    const NAME_PROMPT = profile?.name
+      ? `
+【ユーザーの呼び方】${profile.name}
+呼びかけるときはこの呼び方を使う。毎回呼ぶ必要はなく、あいさつや気持ちを込めたいときに自然に使う。
+`.trim()
+      : "";
+
+    // その人について覚えていること（仕事・好きなものなど）
     const FACTS_PROMPT = facts.length
       ? `
 【この人について知っていること】
@@ -285,6 +296,7 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
       !isWall5 ? PERSONA_PROMPT : "",
       isWall5 ? WALL_PROMPT : FREE_TALK_PROMPT,
       wallMeta.trim(),
+      NAME_PROMPT,
       FACTS_PROMPT,
       MEMORY_PROMPT,
       isCrisis ? CRISIS_PROMPT : ""

@@ -1,5 +1,6 @@
 import { addMemory, listFacts, updateFacts } from "../../lib/memoryStore.js";
 import { detectCrisis } from "../../lib/crisis.js";
+import { readProfile } from "../../lib/profileStore.js";
 
 // 「あなたのこと」に残さない繊細な話題（AIが指示を守らなかった場合の念のための除外）
 const SENSITIVE_FACT_PATTERN =
@@ -119,10 +120,11 @@ JSON形式:
 
 - facts_add:
   - この会話で、ユーザー本人について新しく分かった、次に会ったときも覚えていてほしいことを最大3つ
-  - 対象：呼ばれたい名前、仕事や学校、身近な人やペット（名前と関係）、好きなもの・苦手なもの、趣味、続けている目標や習慣
+  - 対象：仕事や学校、身近な人やペット（名前と関係）、好きなもの・苦手なもの、趣味、続けている目標や習慣
   - 「コーヒーが好き」「仕事はデザイナー」「猫のミケを飼っている」のような、主語なしの短い言い切り（1つ40文字以内）
   - ユーザー本人がはっきり言ったことだけ。推測、mybo！の発言、その日だけの予定や気分（「今日は疲れている」など）は書かない
   - 病気や体調、通院や薬、眠れないなどの心身の不調、宗教、政治、性に関すること、犯罪歴、つらい気持ちなど、繊細なことは本人が話していても書かない（例：「心療内科に通っている」「眠れない」は書かない）
+  - 呼び方は設定で決めてもらっているので書かない
   - 【すでに知っていること】と同じ内容は書かない。該当がなければ空の配列 []
 
 - facts_remove:
@@ -145,10 +147,16 @@ JSON形式:
     // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：その人について、すでに知っていること（重複と古い情報の判定に使う）
-    const knownFacts = await listFacts(userId).catch(() => []);
-    const FACTS_CONTEXT = `【すでに知っていること】\n${
-      knownFacts.length ? knownFacts.map((f, i) => `F${i + 1}: ${f.text}`).join("\n") : "（まだなし）"
-    }`;
+    const [knownFacts, profile] = await Promise.all([
+      listFacts(userId).catch(() => []),
+      readProfile(userId).catch(() => null)
+    ]);
+    const FACTS_CONTEXT = [
+      profile?.name ? `【ユーザーの呼び方】${profile.name}（closing_messageで自然に呼んでよい）` : "",
+      `【すでに知っていること】\n${
+        knownFacts.length ? knownFacts.map((f, i) => `F${i + 1}: ${f.text}`).join("\n") : "（まだなし）"
+      }`
+    ].filter(Boolean).join("\n\n");
     // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
