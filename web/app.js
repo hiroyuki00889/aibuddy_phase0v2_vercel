@@ -65,6 +65,86 @@ let latestMemory = null;
 // 設定（呼び方など）。サーバーに保存し、記憶を消しても残る
 let profile = null;
 
+// //***変更箇所**** ここから：mybo！が画面に出す決まった文言（話し方タイプ別）
+// フリートークでは選んでいる話し方タイプに合わせる。整理&GO！は道具なので casual の文言を使う
+// 新しく決まった文言を足すときは、3タイプそれぞれに書く
+const PERSONA_TEXTS = {
+  gentle: {
+    nameAskFirst: `はじめまして。mybo！です。
+これから、あなたのペースでゆっくり話せたらうれしいな。
+よかったら、なんて呼んだらいいか教えてくれる？`,
+    nameAskAgain: `あらためてだけど、なんて呼んだらいいかな？
+急がなくて大丈夫だよ。`,
+    nameHint: "あとからでも、マイページの「設定」でいつでも変えられるからね。",
+    nameSaved: (n) => `${n}、だね。教えてくれてありがとう。
+これからよろしくね、${n}。`,
+    nameSkipped: "うん、大丈夫だよ。呼び方は、決めたくなったときにマイページの「設定」から教えてね。",
+    freshStart: (n) => n
+      ? `${n}、おかえりなさい。
+前に話したことは忘れてしまったけれど、${n}って呼ぶのはそのままにしているよ。
+また、ここからゆっくり話していこうね。`
+      : `おかえりなさい。
+前に話したことは忘れてしまったけれど、また、ここからゆっくり話していこうね。`,
+    memoryIntro: (n, summary, note) => `おかえりなさい${n ? `、${n}` : ""}。今日はどんな一日だった？
+
+前回は「${summary}」
+
+${note}よかったら、続きから話そうか。
+もちろん、別の話でも大丈夫だよ。`,
+    start: "今日はどんなことでも、ゆっくり聞かせてね。"
+  },
+  casual: {
+    nameAskFirst: `はじめまして、mybo！だよ！
+これからいろいろ話せたらうれしいな。
+まずは、なんて呼んだらいい？`,
+    nameAskAgain: "あらためてだけど、なんて呼んだらいい？",
+    nameHint: "あとからマイページの「設定」で、いつでも変えられるよ。",
+    nameSaved: (n) => `${n}だね！よろしく、${n}！`,
+    nameSkipped: "OK！呼び方は、決めたくなったらマイページの「設定」からいつでも教えてね。",
+    freshStart: (n) => n
+      ? `${n}、おかえり！
+前に話したことは忘れちゃったけど、${n}って呼ぶのはそのままにしてるよ。
+また、ここから一緒に話そう！`
+      : `おかえり！
+前に話したことは忘れちゃったけど、また、ここから一緒に話そう！`,
+    memoryIntro: (n, summary, note) => `おかえり${n ? `、${n}` : ""}！今日はどうだった？
+
+前回は「${summary}」
+
+${note}続きから話す？
+別の話でも全然OK！`,
+    start: "なんでも話して？"
+  },
+  forward: {
+    nameAskFirst: `はじめまして、mybo！だよ。
+これから一緒に、いろんなことを前に進めていこう。
+まずは呼び方を決めよう。なんて呼んだらいい？`,
+    nameAskAgain: "あらためて、呼び方を決めておこう。なんて呼んだらいい？",
+    nameHint: "あとからマイページの「設定」で変えられるよ。",
+    nameSaved: (n) => `${n}だね。よし、これからよろしく、${n}！`,
+    nameSkipped: "了解。呼び方は、決めたくなったらマイページの「設定」から教えて。",
+    freshStart: (n) => n
+      ? `${n}、おかえり。
+前の話は忘れたけど、${n}って呼ぶのはそのままだよ。
+ここから、また新しく始めよう。`
+      : `おかえり。
+前の話は忘れたけど、ここから、また新しく始めよう。`,
+    memoryIntro: (n, summary, note) => `おかえり${n ? `、${n}` : ""}。今日はどうだった？
+
+前回は「${summary}」
+
+${note}続きから進める？
+別の話でも、もちろんいいよ。`,
+    start: "さあ、今日は何から話そうか？"
+  }
+};
+
+function personaTexts() {
+  if (mode === "wall5") return PERSONA_TEXTS.casual;
+  return PERSONA_TEXTS[persona] || PERSONA_TEXTS.casual;
+}
+// //***変更箇所**** ここまで
+
 // 壁打ちタイマー（既定OFF：焦らず話したい人向け。ONにすると時間で区切って集中できる）
 const WALL_TIMER_ENABLED_KEY = "aibuddy:wallTimerEnabled";
 
@@ -444,14 +524,9 @@ function buildMemoryIntro(memory) {
 
   // //***変更箇所**** ここから：フリートークは「次の一手」ではなく相棒自身の一言（ペルソナ反映）を出す
   const noteBlock = memory.companion_note ? `${memory.companion_note}\n\n` : "";
-  const nameCall = profile?.name ? `、${profile.name}` : "";
 
-  return `お帰りなさい${nameCall}！今日はどうだった？
-
-前回は「${memory.summary}」
-
-${noteBlock}続きから話す？
-別の話でも大丈夫。`;
+  // 話し方タイプに合わせたあいさつ
+  return personaTexts().memoryIntro(profile?.name, memory.summary, noteBlock);
   // //***変更箇所**** ここまで
 }
 
@@ -517,13 +592,7 @@ async function boot() {
 
 // //***変更箇所**** ここから：呼び方を聞くカード（初回の自己紹介 / 設定で空にした後）
 function buildFreshStartGreeting() {
-  const name = profile?.name;
-  return name
-    ? `${name}、おかえり。
-前に話したことは忘れちゃったけど、${name}って呼ぶのはそのままにしてるよ。
-また、ここから一緒に話そう。`
-    : `おかえり。
-前に話したことは忘れちゃったけど、また、ここから一緒に話そう。`;
+  return personaTexts().freshStart(profile?.name);
 }
 
 function addNameIntroCard() {
@@ -534,17 +603,14 @@ function addNameIntroCard() {
   card.noValidate = true;
 
   const lead = document.createElement("p");
-  lead.textContent = isFirstMeeting
-    ? `はじめまして、mybo！だよ。
-これからいろいろ話せたらうれしいな。
-まずは、なんて呼んだらいいか教えてくれる？`
-    : "あらためてだけど、なんて呼んだらいいかな？";
+  const texts = personaTexts();
+  lead.textContent = isFirstMeeting ? texts.nameAskFirst : texts.nameAskAgain;
   card.appendChild(lead);
 
   const input = document.createElement("input");
   input.type = "text";
   input.maxLength = 20;
-  input.placeholder = "例：ひろ、ヒロさん";
+  input.placeholder = "呼んでほしい名前";
   input.autocomplete = "nickname";
   input.setAttribute("aria-label", "呼び方");
   card.appendChild(input);
@@ -568,7 +634,7 @@ function addNameIntroCard() {
 
   const hint = document.createElement("p");
   hint.className = "nameCardHint";
-  hint.textContent = "あとからマイページの「設定」で、いつでも変えられるよ。";
+  hint.textContent = texts.nameHint;
   card.appendChild(hint);
 
   card.addEventListener("submit", async (e) => {
@@ -586,7 +652,7 @@ function addNameIntroCard() {
       const data = await apiUpdateProfile({ name });
       profile = data?.profile ?? { ...profile, name };
       card.remove();
-      addBubble(`${profile.name}だね。よろしくね、${profile.name}！`, "ai");
+      addBubble(personaTexts().nameSaved(profile.name), "ai");
       addStartGreeting();
     } catch (err) {
       console.error("name save failed:", err);
@@ -600,7 +666,7 @@ function addNameIntroCard() {
     apiUpdateProfile({ skip_name: true }).catch((e) => console.error("profile update failed:", e));
     profile = { ...profile, introduced: true, name_asked: true };
     card.remove();
-    addBubble("わかった。呼び方を決めたくなったら、マイページの「設定」からいつでも教えてね。", "ai");
+    addBubble(personaTexts().nameSkipped, "ai");
     addStartGreeting();
   });
 
@@ -627,7 +693,7 @@ function addStartGreeting() {
       "ai"
     );
   } else {
-    addBubble("なんでも話して？", "ai");
+    addBubble(personaTexts().start, "ai");
   }
 }
 
