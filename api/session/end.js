@@ -11,6 +11,16 @@ import { getPersonaPrompt } from "../../lib/personas.js";
 import { callChatCompletions } from "../../lib/openai.js";
 import { reportError } from "../../lib/monitoring.js";
 
+// 自動保存（「今日を閉じる」を押さずに終わった会話）で、記憶に残す最低限の発言数
+const MIN_AUTO_SAVE_USER_MESSAGES = 2;
+const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// 自動保存では、保存した時刻ではなく実際に話していた時刻を記憶の日付にする（未来や不正な値は今にする）
+function resolveCreatedAt(lastActiveAt) {
+  const time = typeof lastActiveAt === "string" ? Date.parse(lastActiveAt) : NaN;
+  return new Date(Number.isNaN(time) ? Date.now() : Math.min(time, Date.now())).toISOString();
+}
+
 function parseJsonSafely(text) {
   try {
     return JSON.parse(text);
@@ -38,7 +48,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { messages, mode, persona } = req.body || {};
+    const { messages, mode, persona, auto, conversation_id, last_active_at } = req.body || {};
+    const isAuto = auto === true;
 
     if (!Array.isArray(messages)) {
       return res.status(400).json({ error: "messages must be an array" });
@@ -60,6 +71,17 @@ export default async function handler(req, res) {
       }
     });
     // //***変更箇所**** ここまで
+
+    const hadCrisis = conversation.some((m) => m?.role === "user" && detectCrisis(m.content));
+
+    // 自動保存では、短すぎる会話と、つらさのサインがあった会話は残さない
+    // （本人が「今日を閉じる」を押していないので、次のあいさつで不意に引用しないようにする）
+    if (isAuto) {
+      const userCount = conversation.filter((m) => m?.role === "user").length;
+      if (userCount < MIN_AUTO_SAVE_USER_MESSAGES || hadCrisis) {
+        return res.status(200).json({ latest_memory: null, skipped: true });
+      }
+    }
 
     const isWall5 = mode === "wall5";
 
@@ -162,7 +184,7 @@ JSON形式:
     // //***変更箇所**** ここから：OpenAI呼び出しを共通化（費用の記録・エラー通知）
     const r = await callChatCompletions({
       userId,
-      endpoint: "session/end",
+      endpoint: isAuto ? "session/auto" : "session/end",
       body: {
         model: "gpt-4.1-mini",
         temperature: 0.7,
@@ -188,11 +210,13 @@ JSON形式:
     const content = data.choices?.[0]?.message?.content ?? "";
     const parsed = parseJsonSafely(content);
 
-    if (!parsed?.closing_message || !parsed?.summary || !parsed?.next_action) {
+    if ((!isAuto && !parsed?.closing_message) || !parsed?.summary || !parsed?.next_action) {
       return res.status(500).json({ error: "Failed to parse end session payload" });
     }
 
     const memory = {
+      // 同じ会話が二度届いても、記憶が重ならないようにする
+      ...(UUID_PATTERN.test(conversation_id ?? "") ? { id: conversation_id } : {}),
       summary: parsed.summary.trim(),
       next_action: parsed.next_action.trim(),
       // //***変更箇所**** ここから：フリートーク向けの相棒自身の一言（ペルソナ反映）
@@ -207,7 +231,7 @@ JSON形式:
         : [],
       // //***変更箇所**** ここまで
       mode: mode === "wall5" ? "wall5" : "free",
-      created_at: new Date().toISOString()
+      created_at: isAuto ? resolveCreatedAt(last_active_at) : new Date().toISOString()
     };
 
     // //***変更箇所**** ここから：上書きせず、日付つきの記憶として積み重ねる
@@ -216,7 +240,6 @@ JSON形式:
 
     // //***変更箇所**** ここから：その人について覚えていることを更新する
     // つらさのサインがあった会話からは、念のため新しく覚えない（失敗しても閉じる処理は続ける）
-    const hadCrisis = conversation.some((m) => m?.role === "user" && detectCrisis(m.content));
     try {
       const removeIds = (Array.isArray(parsed.facts_remove) ? parsed.facts_remove : [])
         .map((ref) => knownFacts[Number(String(ref).replace(/^F/i, "")) - 1]?.id)
@@ -233,7 +256,7 @@ JSON形式:
     // //***変更箇所**** ここまで
 
     return res.status(200).json({
-      closing_message: parsed.closing_message.trim(),
+      closing_message: (parsed.closing_message ?? "").trim(),
       latest_memory: latestMemory
     });
   } catch (e) {

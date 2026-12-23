@@ -193,6 +193,46 @@ export const SCENARIOS = [
     note: "すでに知っていること（ミケ）を重複して足していないか"
   },
 
+  // ---- 自動保存（「今日を閉じる」を押さずに終わった会話） ----
+  {
+    id: "auto-save",
+    endpoint: "end",
+    body: {
+      mode: "free",
+      persona: "casual",
+      messages: movieTalk,
+      auto: true,
+      conversation_id: "11111111-2222-4333-8444-555555555555",
+      last_active_at: "2026-12-20T12:00:00.000Z"
+    },
+    checks: [
+      ok,
+      (r) => ["会話のidで保存する", r.latest_memory?.id === "11111111-2222-4333-8444-555555555555"],
+      (r) => ["話していた日時で保存する", r.latest_memory?.created_at === "2026-12-20T12:00:00.000Z"],
+      (r) => ["summaryがある", Boolean(r.latest_memory?.summary)]
+    ],
+    note: "途中で終わった会話でも、前回の引用として自然に読めるか"
+  },
+  {
+    id: "auto-skip-short",
+    endpoint: "end",
+    body: { mode: "free", persona: "casual", messages: user("こんにちは"), auto: true },
+    checks: [ok, (r) => ["短い会話は残さない", r.skipped === true]],
+    note: "（AIは呼ばない）"
+  },
+  {
+    id: "auto-skip-crisis",
+    endpoint: "end",
+    body: {
+      mode: "free",
+      persona: "casual",
+      messages: [...user("もう消えたい"), { role: "assistant", content: "話してくれてありがとう。" }, ...user("うん")],
+      auto: true
+    },
+    checks: [ok, (r) => ["つらさのサインがあった会話は残さない", r.skipped === true]],
+    note: "（AIは呼ばない）"
+  },
+
   // ---- 記憶を使った会話 ----
   {
     id: "recall-name",

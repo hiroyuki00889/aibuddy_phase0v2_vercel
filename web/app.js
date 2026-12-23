@@ -91,6 +91,7 @@ const PERSONA_TEXTS = {
 
 ${note}よかったら、続きから話そうか。
 もちろん、別の話でも大丈夫だよ。`,
+    recalling: "この前の話を思い出しているから、少しだけ待っていてね…",
     start: "今日はどんなことでも、ゆっくり聞かせてね。"
   },
   casual: {
@@ -113,6 +114,7 @@ ${note}よかったら、続きから話そうか。
 
 ${note}続きから話す？
 別の話でも全然OK！`,
+    recalling: "この前の話を思い出してるから、ちょっと待ってね…",
     start: "なんでも話して？"
   },
   forward: {
@@ -135,6 +137,7 @@ ${note}続きから話す？
 
 ${note}続きから進める？
 別の話でも、もちろんいいよ。`,
+    recalling: "この前の話を思い出してる。少しだけ待ってて…",
     start: "さあ、今日は何から話そうか？"
   }
 };
@@ -493,7 +496,8 @@ async function apiEndSession() {
     body: JSON.stringify({
       messages,
       mode,
-      persona
+      persona,
+      conversation_id: conversation.id
     })
   });
 
@@ -504,6 +508,145 @@ async function apiEndSession() {
 
   return await res.json();
 }
+
+// //***変更箇所**** ここから：「今日を閉じる」を押さなかった会話の自動保存
+// 話している間は、この端末のブラウザにだけ途中の会話を置いておき、次に開いたときなどに要約して記憶に残す
+const PENDING_KEY_PREFIX = "aibuddy:pending:";
+const PENDING_MAX_MESSAGES = 30;
+const PENDING_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const PENDING_MAX_ATTEMPTS = 3;
+const AUTO_SAVE_TIMEOUT_MS = 12000;
+
+// 今の会話。start は messages の何番目からがこの会話か（閉じた後に話し続けたとき用）
+let conversation = { id: crypto.randomUUID(), start: 0 };
+
+function beginConversation() {
+  conversation = { id: crypto.randomUUID(), start: messages.length };
+}
+
+function removePending(id) {
+  localStorage.removeItem(PENDING_KEY_PREFIX + id);
+}
+
+function savePending() {
+  const userId = window.Clerk?.user?.id;
+  if (!userId) return;
+  // つらさのサインがあった会話は、自動では残さない（端末にも置かない）
+  if (conversation.hadCrisis) {
+    removePending(conversation.id);
+    return;
+  }
+  const item = {
+    userId,
+    id: conversation.id,
+    mode,
+    persona,
+    messages: messages.slice(conversation.start).slice(-PENDING_MAX_MESSAGES),
+    lastActiveAt: new Date().toISOString(),
+    attempts: 0
+  };
+  try {
+    localStorage.setItem(PENDING_KEY_PREFIX + item.id, JSON.stringify(item));
+  } catch (e) {
+    console.error("pending save failed:", e);
+  }
+}
+
+// この端末に残っている途中の会話（古い順）。別の人のもの・古すぎるもの・壊れたものは消す
+function listPending() {
+  const userId = window.Clerk?.user?.id;
+  const keys = Object.keys(localStorage).filter((key) => key.startsWith(PENDING_KEY_PREFIX));
+  const items = [];
+  for (const key of keys) {
+    let item = null;
+    try {
+      item = JSON.parse(localStorage.getItem(key));
+    } catch {}
+    const age = Date.now() - Date.parse(item?.lastActiveAt);
+    if (!Array.isArray(item?.messages) || item.userId !== userId || !(age < PENDING_MAX_AGE_MS)) {
+      localStorage.removeItem(key);
+      continue;
+    }
+    items.push(item);
+  }
+  return items.sort((a, b) => a.lastActiveAt.localeCompare(b.lastActiveAt));
+}
+
+function clearAllPending() {
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(PENDING_KEY_PREFIX))
+    .forEach((key) => localStorage.removeItem(key));
+}
+
+async function autoSavePending(item) {
+  // 短い会話は記憶に残さない（サーバー側でも確認している）
+  if (item.messages.filter((m) => m.role === "user").length < 2) {
+    removePending(item.id);
+    return;
+  }
+
+  try {
+    const authHeaders = await window.getClerkAuthHeaders();
+    const res = await fetch(`${API_BASE}/api/session/end`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders },
+      signal: AbortSignal.timeout(AUTO_SAVE_TIMEOUT_MS),
+      body: JSON.stringify({
+        auto: true,
+        conversation_id: item.id,
+        last_active_at: item.lastActiveAt,
+        messages: item.messages,
+        mode: item.mode,
+        persona: item.persona
+      })
+    });
+    if (!res.ok) throw new Error(`auto save failed: ${res.status}`);
+    removePending(item.id);
+  } catch (e) {
+    // 次に開いたときにもう一度試す。何度も失敗するものはあきらめる
+    console.error(e);
+    const attempts = (item.attempts || 0) + 1;
+    if (attempts >= PENDING_MAX_ATTEMPTS) removePending(item.id);
+    else localStorage.setItem(PENDING_KEY_PREFIX + item.id, JSON.stringify({ ...item, attempts }));
+  }
+}
+
+async function autoSaveAll(items) {
+  // 記憶は1つの配列に保存しているので、上書きし合わないよう順番に送る
+  for (const item of items) await autoSavePending(item);
+}
+
+// 会話を始める前に呼ぶ。今のモードの分は、あいさつに使えるよう保存を待つ
+async function flushPendingBeforeGreeting() {
+  const items = listPending();
+  const current = items.filter((item) => item.mode === mode);
+  const others = items.filter((item) => item.mode !== mode);
+
+  if (current.some((item) => item.messages.filter((m) => m.role === "user").length >= 2)) {
+    const { row } = addBubble(personaTexts().recalling, "ai");
+    setBusy(true);
+    try {
+      await autoSaveAll(current);
+    } finally {
+      row.remove();
+      setBusy(false);
+    }
+  } else {
+    await autoSaveAll(current);
+  }
+
+  autoSaveAll(others);
+}
+
+// ログアウト前に呼ぶ（auth.js）。共用の端末に会話を残さないよう、保存できなくても最後に消す
+window.finishPendingConversations = async function () {
+  try {
+    await autoSaveAll(listPending());
+  } finally {
+    clearAllPending();
+  }
+};
+// //***変更箇所**** ここまで
 
 function buildMemoryIntro(memory) {
   if (!memory?.summary || !memory?.next_action) return "";
@@ -550,6 +693,9 @@ async function boot() {
   // //***変更箇所**** ここまで
 
   latestMemory = null;
+
+  // 「今日を閉じる」を押さずに終わった会話があれば、先に記憶に残す
+  await flushPendingBeforeGreeting();
 
   // //***変更箇所**** ここから：記憶と設定（呼び方）を並べて読む。どちらかが失敗しても会話は始められるようにする
   const [memoryRes, profileRes] = await Promise.allSettled([apiGetLatestMemory(), apiGetProfile()]);
@@ -869,6 +1015,8 @@ async function send() {
 
     pushAssistantMessage(reply, answerLimitSeconds);
     // //***変更箇所**** ここまで
+    if (data?.crisis) conversation.hadCrisis = true;
+    savePending();
 
     // //***変更箇所**** ここから：壁打ち回答タイマーを開始
     if (mode === "wall5" && wall.timerEnabled && answerLimitSeconds) {
@@ -917,11 +1065,17 @@ const closingRequest =
       latestMemory = data.latest_memory;
     }
 
+    // 記憶に残せたので、自動保存の対象から外す
+    removePending(conversation.id);
+    beginConversation();
+
     setTheme("dusk");
 
     closingTextEl.textContent = data?.closing_message || "今日はここまで。おつかれさま。";
     modal.classList.remove("hidden");
   } catch (e) {
+    // 閉じる処理に失敗したときは、次に開いたときの自動保存に任せる
+    messages.pop();
     setTheme("dusk");
     closingTextEl.textContent = "今日はここまで。おつかれさま。";
     modal.classList.remove("hidden");
@@ -935,6 +1089,7 @@ const closingRequest =
 async function reset() {
   chatEl.innerHTML = "";
   messages = [];
+  beginConversation();
   modal.classList.add("hidden");
 
   // モード空間に戻す
@@ -1338,6 +1493,11 @@ async function deleteMemory(memory) {
     // 冒頭のあいさつに使っている記憶を消したら、この後も使わないようにする
     if (isAll || memory.id === latestMemory?.id) {
       latestMemory = null;
+    }
+    // すべて消したときは、今話している内容も後から自動で覚えないようにする
+    if (isAll) {
+      clearAllPending();
+      beginConversation();
     }
     await loadMemoryPanel();
     setMemoryStatus(`${label}を忘れました。`);

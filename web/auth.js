@@ -95,6 +95,14 @@ window.getClerkAuthHeaders = async function () {
 };
 
 logoutBtn?.addEventListener("click", async () => {
+  logoutBtn.disabled = true;
+  logoutBtn.textContent = "ログアウト中…";
+  // 途中の会話を記憶に残し、この端末からは消す（失敗してもログアウトは続ける）
+  try {
+    await window.finishPendingConversations?.();
+  } catch (e) {
+    console.error(e);
+  }
   await window.Clerk?.signOut();
   location.reload();
 });
