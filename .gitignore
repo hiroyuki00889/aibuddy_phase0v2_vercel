@@ -5,3 +5,7 @@ node_modules
 .DS_Store
 .claude/settings.local.json
 eval-results
+
+# アドバイザー役の設定と評価メモ（リポジトリが公開なので、事業の話は載せない）
+.claude/agents/
+advisor/
