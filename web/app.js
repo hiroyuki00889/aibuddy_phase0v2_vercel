@@ -57,7 +57,7 @@ window.onAibuddyAuthReady = boot;
 // //***変更箇所**** ここまで
 
 let messages = [];
-let mode = "wall5";
+let mode = "free"; // 最初に開くのはフリートーク
 
 //Phase2の軽い記憶を保持
 let latestMemory = null;
@@ -1780,4 +1780,4 @@ modeFreeBtn?.addEventListener("click", () => {
   reset();
 });
 
-setMode("wall5");
+setMode("free");
