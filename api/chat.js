@@ -16,6 +16,7 @@ import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js
 import { callChatCompletions } from "../lib/openai.js";
 import { reportError } from "../lib/monitoring.js";
 import { listFacts, listMemories } from "../lib/memoryStore.js";
+import { recallMemories } from "../lib/recall.js";
 import { readProfile } from "../lib/profileStore.js";
 
 // 会話に使う記憶の件数（今のモードの新しいものから）
@@ -239,14 +240,28 @@ answerLimitSeconds ルール：
     // //***変更箇所**** ここから：積み重ねた記憶のうち、今のモードの新しいものを数件プロンプトへ追加
     // 記憶はブラウザから受け取らず、サーバー側で読む（読めなくても会話は止めない）
     let recentMemories = [];
+    let recalledMemories = [];
     let facts = [];
     let profile = null;
     try {
-      [recentMemories, facts, profile] = await Promise.all([
-        listMemories(userId, isWall5 ? "wall5" : "free").then((m) => m.slice(0, RECENT_MEMORY_COUNT)),
+      let allMemories = [];
+      [allMemories, facts, profile] = await Promise.all([
+        listMemories(userId),
         listFacts(userId),
         readProfile(userId)
       ]);
+      recentMemories = allMemories
+        .filter((m) => m.mode === (isWall5 ? "wall5" : "free"))
+        .slice(0, RECENT_MEMORY_COUNT);
+      // 今の話題に関係する古い記憶（モードは問わない）。つらさのサインがあるときは、今の気持ちに集中する
+      if (!isCrisis) {
+        recalledMemories = await recallMemories({
+          userId,
+          messages: trimmedMessages,
+          allMemories,
+          recent: recentMemories
+        });
+      }
     } catch (e) {
       console.error("memory load failed:", e);
     }
@@ -267,6 +282,23 @@ ${memoryLines.join("\n")}
 ユーザーが続きを話したいなら自然に使ってよい。前の話に触れるときは「この前話してた〜」のように自然に触れる。
 ただし今回が別の話題なら無理に引っ張らず、今の話を優先すること。
 記憶をまとめて並べ立てたり、進捗確認を押しつけたり、責めたりしないこと。
+`.trim()
+      : "";
+
+    const recalledLines = recalledMemories.map((m) => {
+      const details = Array.isArray(m.details) && m.details.length ? ` / 出てきたもの: ${m.details.join("、")}` : "";
+      return `・${formatJstMonthDay(m.created_at)}: ${m.summary}${details}`;
+    });
+
+    const RECALL_PROMPT = recalledLines.length
+      ? `
+【今の話で、ふと思い出した前の話】
+${recalledLines.join("\n")}
+
+今の話とつながるときだけ、「そういえば前に〜って話してたよね」のように、一つだけ自然に触れてよい。
+ユーザーが前の話について聞いてきたときは、ここにある内容で答える。
+今の話とつながらなければ、触れずに無視する。この会話ですでに触れたことは繰り返さない。
+その後どうなったかは知らないので、決めつけない。
 `.trim()
       : "";
 
@@ -299,6 +331,7 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
       NAME_PROMPT,
       FACTS_PROMPT,
       MEMORY_PROMPT,
+      RECALL_PROMPT,
       isCrisis ? CRISIS_PROMPT : ""
     ]
       .filter(Boolean)

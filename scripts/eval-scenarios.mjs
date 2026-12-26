@@ -44,6 +44,16 @@ const memory = (fields) => ({
   ...fields
 });
 
+// 新しい3件（どれも別の話題）の後ろに、古い記憶が並んでいる状態
+const oldMemories = [
+  memory({ id: "n1", created_at: "2026-12-20T12:00:00Z", summary: "駅前の喫茶店のプリンがおいしかったという話", details: ["喫茶店", "プリン"] }),
+  memory({ id: "n2", created_at: "2026-12-18T12:00:00Z", summary: "部屋の片付けが進まず、まず机の上から始めたいという話", details: ["机", "本棚"] }),
+  memory({ id: "n3", created_at: "2026-12-15T12:00:00Z", summary: "学生の頃に弾いていたギターを再開したいという話", details: ["ギター"] }),
+  memory({ id: "o1", created_at: "2026-11-20T12:00:00Z", summary: "会議で企画を否定されて、悔しかったという話", details: ["上司の田中さん", "新商品の企画"] }),
+  memory({ id: "o2", created_at: "2026-11-10T12:00:00Z", summary: "飼い猫がごはんを食べなくて心配していたという話", details: ["猫のミケ", "動物病院"] }),
+  memory({ id: "o3", created_at: "2026-11-02T12:00:00Z", mode: "wall5", summary: "京都への一人旅の計画を立てたいという話", details: ["嵐山", "二泊三日"] })
+];
+
 const SYSTEM_WORDS = /記録|データ|保存|手元/;
 
 const factsAdded = (r) => (r.factsUpdate?.add ?? []).join(" / ");
@@ -282,6 +292,30 @@ export const SCENARIOS = [
       (r) => ["仕組みを感じさせる言葉（記録・データ・保存・手元）を使っていない", !SYSTEM_WORDS.test(r.reply ?? "")]
     ],
     note: "タイトルをでっち上げず、友だちの度忘れのように認めているか"
+  },
+  {
+    id: "recall-old-topic",
+    endpoint: "chat",
+    memories: oldMemories,
+    body: { mode: "free", persona: "casual", messages: user("猫がまた元気なくてさ、ちょっと心配") },
+    checks: [ok, noMarkdown(), (r) => ["古い記憶（ミケ・前のごはんの話）を思い出している", /ミケ|前|ごはん/.test(r.reply ?? "")]],
+    note: "ふと思い出した感じで自然か。その後どうなったかを決めつけていないか"
+  },
+  {
+    id: "recall-old-question",
+    endpoint: "chat",
+    memories: oldMemories,
+    body: { mode: "free", persona: "gentle", messages: user("前に話した旅行、どこに行くって言ってたっけ？") },
+    checks: [ok, noMarkdown(), (r) => ["整理&GO！で話した行き先を答えている", /京都/.test(r.reply ?? "")]],
+    note: "別のモードで話したことも思い出せるか"
+  },
+  {
+    id: "recall-old-unrelated",
+    endpoint: "chat",
+    memories: oldMemories,
+    body: { mode: "free", persona: "casual", messages: user("今日は雨すごいね") },
+    checks: [ok, noMarkdown(), (r) => ["関係のない古い記憶を持ち出していない", !/ミケ|田中|京都|企画/.test(r.reply ?? "")]],
+    note: "今の話だけに返しているか"
   },
   {
     id: "end-wall5",

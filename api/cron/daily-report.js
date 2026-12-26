@@ -40,6 +40,7 @@ export default async function handler(req, res) {
       `  会話（chat）: ${usd(d["cost_micro_usd:chat"])}（${d["calls:chat"] || 0}回）`,
       `  今日を閉じる（session/end）: ${usd(d["cost_micro_usd:session/end"])}（${d["calls:session/end"] || 0}回）`,
       `  自動保存（session/auto）: ${usd(d["cost_micro_usd:session/auto"])}（${d["calls:session/auto"] || 0}回）`,
+      `  関係する記憶を探す（recall）: ${usd(d["cost_micro_usd:recall"])}（${d["calls:recall"] || 0}回）`,
       `  まとめ（summarize）: ${usd(d["cost_micro_usd:summarize"])}（${d["calls:summarize"] || 0}回）`,
       `  トークン: 入力 ${d.prompt_tokens || 0}（うちキャッシュ ${d.cached_tokens || 0}）/ 出力 ${d.completion_tokens || 0}`,
       "",

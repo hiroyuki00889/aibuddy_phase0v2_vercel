@@ -41,6 +41,8 @@ mock.module(at("lib/memoryStore.js"), {
     listMemories: async (_userId, mode) =>
       mode ? currentMemories.filter((m) => m.mode === mode) : currentMemories,
     readLatestMemory: async () => null,
+    readMemoryVectors: async () => ({}),
+    saveMemoryVectors: async () => {},
     listFacts: async () => currentFacts,
     updateFacts: async (_userId, update) => {
       lastFactsUpdate = update;
