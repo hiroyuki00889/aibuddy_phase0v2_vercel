@@ -25,6 +25,7 @@ mock.module(at("lib/clerkAuth.js"), { namedExports: { getClerkUserId: async () =
 mock.module(at("lib/rateLimit.js"), {
   namedExports: {
     DAILY_CHAT_LIMIT: 20,
+    getJstDateString: (date) => new Date(date.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
     checkAndIncrementDailyChatLimit: async () => ({ allowed: true }),
     checkAndIncrementWall5Overage: async () => ({ allowed: true }),
     checkAndIncrementCrisisOverage: async () => ({ allowed: true })

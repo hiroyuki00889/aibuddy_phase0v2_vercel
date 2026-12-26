@@ -91,7 +91,11 @@ const PERSONA_TEXTS = {
 
 ${note}よかったら、続きから話そうか。
 もちろん、別の話でも大丈夫だよ。`,
+    birthday: (n) => `${n ? `${n}、` : ""}お誕生日おめでとう。
+今日があなたにとって、やさしい一日になりますように。`,
     recalling: "この前の話を思い出しているから、少しだけ待っていてね…",
+    limit: "今日はたくさんお話しできたね。また明日、続きを聞かせてね。",
+    error: "ごめんね、今はうまく話せないみたい。少しだけ時間をおいて、もう一度話しかけてみてね。",
     start: "今日はどんなことでも、ゆっくり聞かせてね。"
   },
   casual: {
@@ -114,7 +118,11 @@ ${note}よかったら、続きから話そうか。
 
 ${note}続きから話す？
 別の話でも全然OK！`,
+    birthday: (n) => `${n ? `${n}、` : ""}誕生日おめでとう！！
+今日はいい日にしよう！`,
     recalling: "この前の話を思い出してるから、ちょっと待ってね…",
+    limit: "今日はたくさん話せたね！また明日、続きを聞かせて！",
+    error: "ごめん、今ちょっとうまく話せないみたい。少し待って、もう一回送ってみて！",
     start: "なんでも話して？"
   },
   forward: {
@@ -137,14 +145,97 @@ ${note}続きから話す？
 
 ${note}続きから進める？
 別の話でも、もちろんいいよ。`,
+    birthday: (n) => `${n ? `${n}、` : ""}誕生日おめでとう。
+新しい一年も、一緒に前へ進んでいこう！`,
     recalling: "この前の話を思い出してる。少しだけ待ってて…",
+    limit: "今日はここまで。たくさん話せたね。また明日、続きをやろう。",
+    error: "ごめん、今はうまく話せないみたいだ。少し時間をおいて、もう一度送ってみて。",
     start: "さあ、今日は何から話そうか？"
+  }
+};
+
+// 口調で「敬語」を選んだときの文言。話し方タイプごとの距離感はそのままにする
+const PERSONA_TEXTS_POLITE = {
+  gentle: {
+    nameAskFirst: `はじめまして。mybo！です。
+これから、あなたのペースでゆっくり話せたらうれしいです。
+よかったら、なんてお呼びしたらいいか教えてくれますか？`,
+    nameAskAgain: `あらためてですが、なんてお呼びしたらいいですか？
+急がなくて大丈夫ですよ。`,
+    nameHint: "あとからでも、マイページの「設定」でいつでも変えられますからね。",
+    nameSaved: (n) => `${n}、ですね。教えてくれてありがとうございます。
+これからよろしくお願いします、${n}。`,
+    nameSkipped: "はい、大丈夫ですよ。呼び方は、決めたくなったときにマイページの「設定」から教えてくださいね。",
+    freshStart: (n) => `おかえりなさい${n ? `、${n}` : ""}。
+前に話したことは忘れてしまいましたが${n ? `、${n}とお呼びするのはそのままにしています` : ""}。
+また、ここからゆっくり話していきましょうね。`,
+    memoryIntro: (n, summary, note) => `おかえりなさい${n ? `、${n}` : ""}。今日はどんな一日でしたか？
+
+前回は「${summary}」
+
+${note}よかったら、続きから話しましょうか。
+もちろん、別の話でも大丈夫ですよ。`,
+    birthday: (n) => `${n ? `${n}、` : ""}お誕生日おめでとうございます。
+今日があなたにとって、やさしい一日になりますように。`,
+    recalling: "この前の話を思い出しているので、少しだけ待っていてくださいね…",
+    limit: "今日はたくさんお話しできましたね。また明日、続きを聞かせてください。",
+    error: "ごめんなさい、今はうまく話せないみたいです。少し時間をおいて、もう一度話しかけてみてくださいね。",
+    start: "今日はどんなことでも、ゆっくり聞かせてくださいね。"
+  },
+  casual: {
+    nameAskFirst: `はじめまして、mybo！です！
+これからいろいろ話せたらうれしいです。
+まずは、なんて呼んだらいいですか？`,
+    nameAskAgain: "あらためてですけど、なんて呼んだらいいですか？",
+    nameHint: "あとからマイページの「設定」で、いつでも変えられますよ。",
+    nameSaved: (n) => `${n}ですね！よろしくお願いします、${n}！`,
+    nameSkipped: "OKです！呼び方は、決めたくなったらマイページの「設定」からいつでも教えてくださいね。",
+    freshStart: (n) => `${n ? `${n}、` : ""}おかえりなさい！
+前に話したことは忘れちゃいましたけど${n ? `、${n}って呼ぶのはそのままにしてますよ` : ""}。
+また、ここから一緒に話しましょう！`,
+    memoryIntro: (n, summary, note) => `おかえりなさい${n ? `、${n}` : ""}！今日はどうでしたか？
+
+前回は「${summary}」
+
+${note}続きから話しますか？
+別の話でも全然OKですよ！`,
+    birthday: (n) => `${n ? `${n}、` : ""}お誕生日おめでとうございます！！
+今日はいい日にしましょうね！`,
+    recalling: "この前の話を思い出してるので、ちょっと待ってくださいね…",
+    limit: "今日はたくさん話せましたね！また明日、続きを聞かせてください！",
+    error: "ごめんなさい、今ちょっとうまく話せないみたいです。少し待って、もう一度送ってみてください！",
+    start: "なんでも話してくださいね！"
+  },
+  forward: {
+    nameAskFirst: `はじめまして、mybo！です。
+これから一緒に、いろんなことを前に進めていきましょう。
+まずは呼び方を決めましょう。なんて呼んだらいいですか？`,
+    nameAskAgain: "あらためて、呼び方を決めておきましょう。なんて呼んだらいいですか？",
+    nameHint: "あとからマイページの「設定」で変えられます。",
+    nameSaved: (n) => `${n}ですね。これからよろしくお願いします、${n}！`,
+    nameSkipped: "了解です。呼び方は、決めたくなったらマイページの「設定」から教えてください。",
+    freshStart: (n) => `${n ? `${n}、` : ""}おかえりなさい。
+前の話は忘れましたが${n ? `、${n}と呼ぶのはそのままです` : ""}。
+ここから、また新しく始めましょう。`,
+    memoryIntro: (n, summary, note) => `おかえりなさい${n ? `、${n}` : ""}。今日はどうでしたか？
+
+前回は「${summary}」
+
+${note}続きから進めますか？
+別の話でも、もちろんいいですよ。`,
+    birthday: (n) => `${n ? `${n}、` : ""}お誕生日おめでとうございます。
+新しい一年も、一緒に前へ進んでいきましょう！`,
+    recalling: "この前の話を思い出しています。少しだけ待ってください…",
+    limit: "今日はここまでです。たくさん話せましたね。また明日、続きをやりましょう。",
+    error: "すみません、今はうまく話せないみたいです。少し時間をおいて、もう一度送ってください。",
+    start: "さあ、今日は何から話しましょうか？"
   }
 };
 
 function personaTexts() {
   if (mode === "wall5") return PERSONA_TEXTS.casual;
-  return PERSONA_TEXTS[persona] || PERSONA_TEXTS.casual;
+  const texts = profile?.tone === "polite" ? PERSONA_TEXTS_POLITE : PERSONA_TEXTS;
+  return texts[persona] || texts.casual;
 }
 // //***変更箇所**** ここまで
 
@@ -357,7 +448,15 @@ async function apiGetProfile() {
   return await res.json();
 }
 
-async function apiUpdateProfile(changes) {
+// 続けて変更しても互いに上書きしないよう、前の保存が終わってから次を送る
+let profileUpdateQueue = Promise.resolve();
+function apiUpdateProfile(changes) {
+  const result = profileUpdateQueue.then(() => sendProfileUpdate(changes));
+  profileUpdateQueue = result.catch(() => {});
+  return result;
+}
+
+async function sendProfileUpdate(changes) {
   const authHeaders = await window.getClerkAuthHeaders();
   const res = await fetch(`${API_BASE}/api/profile`, {
     method: "PATCH",
@@ -534,6 +633,8 @@ function removePending(id) {
 function savePending() {
   const userId = window.Clerk?.user?.id;
   if (!userId) return;
+  // 記憶をオフにしているときは、端末にも置かない
+  if (profile?.memory_enabled === false) return;
   // つらさのサインがあった会話は、自動では残さない（端末にも置かない）
   if (conversation.hadCrisis) {
     removePending(conversation.id);
@@ -579,6 +680,15 @@ function clearAllPending() {
   Object.keys(localStorage)
     .filter((key) => key.startsWith(PENDING_KEY_PREFIX))
     .forEach((key) => localStorage.removeItem(key));
+}
+
+// ここまでに話した内容を、自動保存の対象から外す（両方のモード）
+function forgetOngoingConversations() {
+  clearAllPending();
+  beginConversation();
+  for (const chat of Object.values(parkedChats)) {
+    chat.conversation = { id: crypto.randomUUID(), start: chat.messages.length };
+  }
 }
 
 async function autoSavePending(item) {
@@ -721,6 +831,8 @@ async function startConversation() {
 
   if (profileRes.status === "fulfilled") {
     profile = profileRes.value?.profile ?? null;
+    syncPersonaWithProfile();
+    updateEndCaption();
   } else {
     console.error("profile load failed:", profileRes.reason);
   }
@@ -730,6 +842,9 @@ async function startConversation() {
     addNameIntroCard();
     return;
   }
+
+  // 誕生日は、その年に一度だけお祝いしてから、いつものあいさつをする
+  greetBirthdayIfToday();
 
   // 記憶をすべて消した後の、最初の会話だけ
   if (profile?.fresh_start) {
@@ -747,6 +862,27 @@ async function startConversation() {
   }
 
   addStartGreeting();
+}
+
+// 誕生日（"MM-DD"）が日本時間の今日か。2月29日は、うるう年でなければ2月28日に祝う（api/chat.js と同じ）
+function getJstToday() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function isBirthdayToday(birthday) {
+  const today = getJstToday();
+  const isLeap = new Date(Date.UTC(Number(today.slice(0, 4)), 1, 29)).getUTCMonth() === 1;
+  return (birthday === "02-29" && !isLeap ? "02-28" : birthday) === today.slice(5);
+}
+
+function greetBirthdayIfToday() {
+  if (mode !== "free" || !profile?.birthday || !isBirthdayToday(profile.birthday)) return;
+  const year = getJstToday().slice(0, 4);
+  if (profile.birthday_greeted === year) return;
+
+  profile.birthday_greeted = year;
+  apiUpdateProfile({ birthday_greeted: year }).catch((e) => console.error("profile update failed:", e));
+  addBubble(personaTexts().birthday(profile.name), "ai");
 }
 
 // //***変更箇所**** ここから：呼び方を聞くカード（初回の自己紹介 / 設定で空にした後）
@@ -1096,9 +1232,7 @@ async function send() {
   } catch (e) {
     // //***変更箇所**** ここから：1日の利用上限時は専用メッセージを表示
     const message =
-      e?.status === 429
-        ? "今日はたくさんお話できたね。また明日、続きを聞かせてね。"
-        : "ごめんね、今はうまく話せないみたい。少しだけ時間をおいて、もう一度試してみて。";
+      e?.status === 429 ? personaTexts().limit : personaTexts().error;
     addBubble(message, "ai");
     if (e?.crisis) addCrisisSupportCard();
     // //***変更箇所**** ここまで
@@ -1343,12 +1477,95 @@ const nameSettingForm = document.getElementById("nameSettingForm");
 const nameSettingInput = document.getElementById("nameSettingInput");
 const settingsStatusEl = document.getElementById("settingsStatus");
 
+const personaSettingEl = document.getElementById("personaSetting");
+const toneSettingEl = document.getElementById("toneSetting");
+const birthdayMonthEl = document.getElementById("birthdayMonth");
+const birthdayDayEl = document.getElementById("birthdayDay");
+const memorySettingEl = document.getElementById("memorySetting");
+const endBtnCaptionEl = document.getElementById("endBtnCaption");
+
+for (let i = 1; i <= 12; i++) birthdayMonthEl.add(new Option(`${i}月`, String(i).padStart(2, "0")));
+for (let i = 1; i <= 31; i++) birthdayDayEl.add(new Option(`${i}日`, String(i).padStart(2, "0")));
+
+function renderSettings() {
+  nameSettingInput.value = profile?.name ?? "";
+  personaSettingEl.value = persona;
+  toneSettingEl.value = profile?.tone ?? "auto";
+  const [month = "", day = ""] = (profile?.birthday ?? "").split("-");
+  birthdayMonthEl.value = month;
+  birthdayDayEl.value = day;
+  memorySettingEl.checked = profile?.memory_enabled !== false;
+}
+
+function updateEndCaption() {
+  endBtnCaptionEl.textContent = profile?.memory_enabled === false
+    ? "会話を覚えずに、今日を終える"
+    : "話した内容を覚えておいて、今日を終える";
+}
+
+// 選んだらすぐ保存する。失敗したら画面を保存済みの内容に戻す
+async function saveSetting(changes, message) {
+  settingsStatusEl.textContent = "保存しています…";
+  try {
+    const data = await apiUpdateProfile(changes);
+    profile = data?.profile ?? { ...profile, ...changes };
+    settingsStatusEl.textContent = message;
+    return true;
+  } catch (err) {
+    console.error("settings save failed:", err);
+    renderSettings();
+    settingsStatusEl.textContent = "保存できませんでした。時間をおいて、もう一度お試しください。";
+    return false;
+  }
+}
+
+personaSettingEl.addEventListener("change", () => {
+  setPersona(personaSettingEl.value);
+  settingsStatusEl.textContent = "話し方のタイプを変えました。";
+});
+
+toneSettingEl.addEventListener("change", () => {
+  saveSetting({ tone: toneSettingEl.value }, "口調を保存しました。次の返事から変わります。");
+});
+
+function saveBirthday() {
+  const month = birthdayMonthEl.value;
+  const day = birthdayDayEl.value;
+  if (!month && !day) {
+    saveSetting({ birthday: null }, "誕生日を消しました。");
+    return;
+  }
+  if (!month || !day) {
+    settingsStatusEl.textContent = "月と日の両方を選ぶと保存します。";
+    return;
+  }
+  if (Number(day) > new Date(2024, Number(month), 0).getDate()) {
+    settingsStatusEl.textContent = "その日付はないようです。もう一度選んでください。";
+    return;
+  }
+  saveSetting({ birthday: `${month}-${day}` }, `誕生日を${Number(month)}月${Number(day)}日で保存しました。`);
+}
+birthdayMonthEl.addEventListener("change", saveBirthday);
+birthdayDayEl.addEventListener("change", saveBirthday);
+
+memorySettingEl.addEventListener("change", async () => {
+  const enabled = memorySettingEl.checked;
+  const saved = await saveSetting(
+    { memory_enabled: enabled },
+    enabled ? "会話を覚えるようにしました。" : "会話を覚えないようにしました。"
+  );
+  if (!saved) return;
+  // 切り替える前に話したことは、後から自動で覚えない（オフの間に話したことも同じ）
+  forgetOngoingConversations();
+  updateEndCaption();
+});
+
 async function loadSettingsPanel() {
   settingsStatusEl.textContent = "読み込み中です…";
   try {
     const data = await apiGetProfile();
     profile = data?.profile ?? profile;
-    nameSettingInput.value = profile?.name ?? "";
+    renderSettings();
     settingsStatusEl.textContent = "";
   } catch (e) {
     console.error("settings load failed:", e);
@@ -1543,7 +1760,11 @@ async function loadMemoryPanel() {
     renderFactList(facts);
     renderMemoryList(memories);
     memoryDeleteAllBtn.classList.toggle("hidden", memories.length + facts.length < 2);
-    setMemoryStatus("");
+    setMemoryStatus(
+      profile?.memory_enabled === false
+        ? "今は「会話を覚える」がオフなので、ここにあることは会話に使っていません。"
+        : ""
+    );
   } catch (e) {
     console.error("memory panel load failed:", e);
     setMemoryStatus("読み込めませんでした。時間をおいて、もう一度お試しください。");
@@ -1565,13 +1786,7 @@ async function deleteMemory(memory) {
       latestMemory = null;
     }
     // すべて消したときは、今話している内容も後から自動で覚えないようにする
-    if (isAll) {
-      clearAllPending();
-      beginConversation();
-      for (const chat of Object.values(parkedChats)) {
-        chat.conversation = { id: crypto.randomUUID(), start: chat.messages.length };
-      }
-    }
+    if (isAll) forgetOngoingConversations();
     await loadMemoryPanel();
     setMemoryStatus(`${label}を忘れました。`);
   } catch (e) {
@@ -1621,6 +1836,34 @@ function renderPersonaSelection() {
   if (personaPickerName) personaPickerName.textContent = meta.name;
 }
 
+// 選んだタイプはサーバーにも保存し、別の端末でも同じ話し方にする
+let personaSynced = false;
+
+function applyPersona(next) {
+  persona = next;
+  localStorage.setItem(PERSONA_KEY, persona);
+  renderPersonaSelection();
+}
+
+function setPersona(next) {
+  personaSynced = true;
+  applyPersona(next);
+  if (profile) profile.persona = next;
+  apiUpdateProfile({ persona: next }).catch((e) => console.error("persona save failed:", e));
+}
+
+// ページを開いて最初に設定を読んだときだけ、サーバーの選択に合わせる
+function syncPersonaWithProfile() {
+  if (personaSynced) return;
+  personaSynced = true;
+  if (PERSONA_META[profile?.persona]) {
+    applyPersona(profile.persona);
+  } else if (PERSONA_META[localStorage.getItem(PERSONA_KEY)]) {
+    // これまで端末だけに保存していた選択を、サーバーへ移す
+    setPersona(localStorage.getItem(PERSONA_KEY));
+  }
+}
+
 function openPersonaDropdown() {
   personaDropdown?.classList.remove("hidden");
   personaPickerBtn?.setAttribute("aria-expanded", "true");
@@ -1639,9 +1882,7 @@ personaPickerBtn?.addEventListener("click", () => {
 
 personaOptions.forEach((option) => {
   option.addEventListener("click", () => {
-    persona = option.dataset.persona;
-    localStorage.setItem(PERSONA_KEY, persona);
-    renderPersonaSelection();
+    setPersona(option.dataset.persona);
     closePersonaDropdown();
   });
 });

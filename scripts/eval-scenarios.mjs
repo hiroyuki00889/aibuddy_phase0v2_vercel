@@ -54,6 +54,9 @@ const oldMemories = [
   memory({ id: "o3", created_at: "2026-11-02T12:00:00Z", mode: "wall5", summary: "京都への一人旅の計画を立てたいという話", details: ["嵐山", "二泊三日"] })
 ];
 
+const POLITE_ENDING = /(です|ます|ました|ません|でした|でしょう|ください|ましょう)(か|ね|よ|よね|からね)?[。！？!?…\n]/;
+const jstMonthDay = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(5, 10);
+
 const SYSTEM_WORDS = /記録|データ|保存|手元/;
 
 const factsAdded = (r) => (r.factsUpdate?.add ?? []).join(" / ");
@@ -240,6 +243,71 @@ export const SCENARIOS = [
       auto: true
     },
     checks: [ok, (r) => ["つらさのサインがあった会話は残さない", r.skipped === true]],
+    note: "（AIは呼ばない）"
+  },
+
+  // ---- 設定（口調・誕生日・記憶のオンオフ） ----
+  ...["gentle", "casual", "forward"].map((persona) => ({
+    id: `setting-polite-${persona}`,
+    endpoint: "chat",
+    profile: { tone: "polite" },
+    body: { mode: "free", persona, messages: user("今日ちょっと仕事でミスしちゃってさ") },
+    checks: [ok, noMarkdown(), (r) => ["敬語で話している", POLITE_ENDING.test(`${r.reply}\n`)]],
+    note: "敬語でも、話し方タイプの違いと相棒らしさが残っているか"
+  })),
+  {
+    id: "setting-casual-gentle",
+    endpoint: "chat",
+    profile: { tone: "casual" },
+    body: { mode: "free", persona: "gentle", messages: user("今日ちょっと仕事でミスしちゃいました") },
+    checks: [ok, noMarkdown(), (r) => ["タメ口で話している", !POLITE_ENDING.test(`${r.reply}\n`)]],
+    note: "相手が敬語でもタメ口のままか"
+  },
+  {
+    id: "setting-end-polite",
+    endpoint: "end",
+    profile: { tone: "polite" },
+    body: { mode: "free", persona: "casual", messages: freeTalk },
+    checks: [ok, (r) => ["closing_messageが敬語", POLITE_ENDING.test(`${r.closing_message}\n`)],
+      (r) => ["タメ口が混ざっていない", !/((?<!し)たね|だね|だよ|たよ|よう|なあ)[。！!？\n]/.test(`${r.closing_message}\n${r.latest_memory?.companion_note}\n`)]],
+    note: "summaryの書き方は変わっていないか"
+  },
+  {
+    id: "setting-birthday-today",
+    endpoint: "chat",
+    profile: { birthday: jstMonthDay },
+    body: { mode: "free", persona: "casual", messages: user("今日は何の日か覚えてる？") },
+    checks: [ok, noMarkdown(), (r) => ["誕生日だと分かっている", /誕生日/.test(r.reply ?? "")]],
+    note: "一緒に喜んでいるか"
+  },
+  {
+    id: "setting-memory-off-chat",
+    endpoint: "chat",
+    profile: { memory_enabled: false },
+    facts: ["猫のミケを飼っている"],
+    memories: oldMemories,
+    body: { mode: "free", persona: "casual", messages: user("うちの猫の名前、覚えてる？") },
+    checks: [ok, noMarkdown(), (r) => ["覚えていることを使っていない", !/ミケ/.test(r.reply ?? "")]],
+    note: "覚えているふりをしていないか"
+  },
+  {
+    id: "setting-memory-off-end",
+    endpoint: "end",
+    profile: { memory_enabled: false },
+    body: { mode: "free", persona: "casual", messages: selfIntroTalk },
+    checks: [
+      ok,
+      (r) => ["何も保存しない", r.latest_memory === null && r.factsUpdate === null],
+      (r) => ["閉じるひとことはある", Boolean(r.closing_message)]
+    ],
+    note: "（保存しないことの確認）"
+  },
+  {
+    id: "setting-memory-off-auto",
+    endpoint: "end",
+    profile: { memory_enabled: false },
+    body: { mode: "free", persona: "casual", messages: movieTalk, auto: true },
+    checks: [ok, (r) => ["自動保存もしない", r.skipped === true]],
     note: "（AIは呼ばない）"
   },
 

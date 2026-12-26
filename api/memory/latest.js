@@ -1,4 +1,5 @@
 import { deleteMemoriesByMode, readLatestMemory } from "../../lib/memoryStore.js";
+import { readProfile } from "../../lib/profileStore.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
 
 export default async function handler(req, res) {
@@ -34,7 +35,9 @@ export default async function handler(req, res) {
   try {
     // //***変更箇所**** ここから：ユーザー別・modeごとに記憶を取得
     const mode = req.query?.mode === "wall5" ? "wall5" : "free";
-    const latestMemory = await readLatestMemory(userId, mode);
+    // 記憶をオフにしている間は、あいさつで前回の話に触れない
+    const { memory_enabled: memoryEnabled } = await readProfile(userId);
+    const latestMemory = memoryEnabled !== false ? await readLatestMemory(userId, mode) : null;
     // //***変更箇所**** ここまで
 
     return res.status(200).json({

@@ -379,7 +379,8 @@ body.theme-wall .bubble { display: none; } /* 念のため（壁打ちでは bub
 .nameCard p { margin: 0 0 10px; white-space: pre-wrap; }
 
 .nameCard input,
-.settingRow input {
+.settingRow input,
+.settingRow select {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
@@ -391,7 +392,8 @@ body.theme-wall .bubble { display: none; } /* 念のため（壁打ちでは bub
   font-size: 16px; /* iPhoneで入力時に拡大されないように */
 }
 .nameCard input:focus,
-.settingRow input:focus {
+.settingRow input:focus,
+.settingRow select:focus {
   outline: none;
   border-color: rgba(70, 130, 180, 0.55);
 }
@@ -415,6 +417,15 @@ body.theme-wall .bubble { display: none; } /* 念のため（壁打ちでは bub
   margin: 8px 0;
 }
 .settingRow .btn { flex-shrink: 0; }
+
+.settingToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.settingToggle input { width: 20px; height: 20px; }
 
 .wallRow{
   max-width: 86%;

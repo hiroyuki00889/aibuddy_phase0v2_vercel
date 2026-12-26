@@ -7,7 +7,7 @@ const SENSITIVE_FACT_PATTERN =
   /病院|通院|入院|診断|治療|服薬|薬を|薬の|病気|病|症|障害|メンタル|心療|精神|カウンセリング|うつ|鬱|眠れ|不眠|体調|妊娠|宗教|信仰|政治|支持政党|性的|LGBT|前科|逮捕|死にたい|消えたい|自傷/;
 import { MAX_SUMMARY_HISTORY_MESSAGES, trimHistory } from "../../lib/limits.js";
 import { getClerkUserId } from "../../lib/clerkAuth.js";
-import { getPersonaPrompt } from "../../lib/personas.js";
+import { getPersonaPrompt, getTonePrompt } from "../../lib/personas.js";
 import { callChatCompletions } from "../../lib/openai.js";
 import { reportError } from "../../lib/monitoring.js";
 
@@ -73,6 +73,13 @@ export default async function handler(req, res) {
     // //***変更箇所**** ここまで
 
     const hadCrisis = conversation.some((m) => m?.role === "user" && detectCrisis(m.content));
+
+    // 記憶がオフなら何も残さない（設定を読めないときは、勝手に残さないようエラーにする）
+    const profile = await readProfile(userId);
+    const memoryEnabled = profile?.memory_enabled !== false;
+    if (isAuto && !memoryEnabled) {
+      return res.status(200).json({ latest_memory: null, skipped: true });
+    }
 
     // 自動保存では、短すぎる会話と、つらさのサインがあった会話は残さない
     // （本人が「今日を閉じる」を押していないので、次のあいさつで不意に引用しないようにする）
@@ -146,7 +153,7 @@ JSON形式:
   - 「コーヒーが好き」「仕事はデザイナー」「猫のミケを飼っている」のような、主語なしの短い言い切り（1つ40文字以内）
   - ユーザー本人がはっきり言ったことだけ。推測、mybo！の発言、その日だけの予定や気分（「今日は疲れている」など）は書かない
   - 病気や体調、通院や薬、眠れないなどの心身の不調、宗教、政治、性に関すること、犯罪歴、つらい気持ちなど、繊細なことは本人が話していても書かない（例：「心療内科に通っている」「眠れない」は書かない）
-  - 呼び方は設定で決めてもらっているので書かない
+  - 呼び方と誕生日は設定で決めてもらっているので書かない
   - 【すでに知っていること】と同じ内容は書かない。該当がなければ空の配列 []
 
 - facts_remove:
@@ -158,21 +165,26 @@ JSON形式:
 
 `.trim();
 
+    // 口調は、手前の例文につられないよう最後の指示でも念を押す（整理&GO！では使わない）
+    const TONE_REMINDER = isWall5
+      ? ""
+      : {
+          polite: "closing_messageとcompanion_noteは、すべての文を「です・ます」の敬語で書くこと（「〜だったね」ではなく「〜でしたね」、「〜なって思ったよ」ではなく「〜なと思いました」）。",
+          casual: "closing_messageとcompanion_noteは、敬語を使わずタメ口で書くこと。"
+        }[profile?.tone] ?? "";
+
     const MODE_CONTEXT = isWall5
       ? "現在は5分壁打ちモードの終了処理です。"
       : "現在はフリートークモードの終了処理です。";
 
     // //***変更箇所**** ここから：フリートークのclosing_message・companion_noteに選択中のペルソナを反映
     const PERSONA_CONTEXT = !isWall5
-      ? `closing_messageとcompanion_noteの話し方は、今の会話で使っていた次のペルソナに合わせること（summaryとnext_actionは対象外。通常通り中立に書く）：\n\n${getPersonaPrompt(persona)}`
+      ? `closing_messageとcompanion_noteの話し方は、今の会話で使っていた次のペルソナに合わせること（summaryとnext_actionは対象外。通常通り中立に書く）：\n\n${[getPersonaPrompt(persona), getTonePrompt(profile?.tone)].filter(Boolean).join("\n\n")}`
       : "";
     // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：その人について、すでに知っていること（重複と古い情報の判定に使う）
-    const [knownFacts, profile] = await Promise.all([
-      listFacts(userId).catch(() => []),
-      readProfile(userId).catch(() => null)
-    ]);
+    const knownFacts = memoryEnabled ? await listFacts(userId).catch(() => []) : [];
     const FACTS_CONTEXT = [
       profile?.name ? `【ユーザーの呼び方】${profile.name}（closing_messageで自然に呼んでよい）` : "",
       `【すでに知っていること】\n${
@@ -195,7 +207,7 @@ JSON形式:
           ...(PERSONA_CONTEXT ? [{ role: "system", content: PERSONA_CONTEXT }] : []),
           { role: "system", content: FACTS_CONTEXT },
           ...conversation,
-          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note・details・facts_add・facts_remove）だけを出力してください。" }
+          { role: "system", content: "以上の会話は終わりました。会話の続きは書かず、指定のJSON形式（closing_message・summary・next_action・companion_note・details・facts_add・facts_remove）だけを出力してください。" + TONE_REMINDER }
         ]
       }
     });
@@ -212,6 +224,10 @@ JSON形式:
 
     if ((!isAuto && !parsed?.closing_message) || !parsed?.summary || !parsed?.next_action) {
       return res.status(500).json({ error: "Failed to parse end session payload" });
+    }
+
+    if (!memoryEnabled) {
+      return res.status(200).json({ closing_message: parsed.closing_message.trim(), latest_memory: null });
     }
 
     const memory = {

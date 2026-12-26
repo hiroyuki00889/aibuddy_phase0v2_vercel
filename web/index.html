@@ -227,7 +227,7 @@
       <!-- //***変更箇所**** ここから：セッション終了→「今日を閉じる」に改名し説明を追加 -->
       <div class="headerActionItem">
         <button id="endBtn" class="btn ghost sessionEndBtn">今日を閉じる</button>
-        <span class="headerActionCaption">話した内容を覚えておいて、今日を終える</span>
+        <span id="endBtnCaption" class="headerActionCaption">話した内容を覚えておいて、今日を終える</span>
       </div>
       <!-- //***変更箇所**** ここまで -->
     </div>
@@ -325,6 +325,40 @@
               <input id="nameSettingInput" type="text" maxlength="20" placeholder="呼んでほしい名前" autocomplete="nickname" aria-label="呼び方" />
               <button type="submit" class="btn">保存</button>
             </form>
+
+            <h4 class="memorySectionTitle">話し方のタイプ</h4>
+            <p>フリートークでの距離感です。画面上のmybo！アイコンからも変えられます。</p>
+            <div class="settingRow">
+              <select id="personaSetting" aria-label="話し方のタイプ">
+                <option value="gentle">🌙 じっくり寄り添うタイプ</option>
+                <option value="casual">☀️ 気さくで前向きなタイプ</option>
+                <option value="forward">🧭 一緒に前へ進むタイプ</option>
+              </select>
+            </div>
+
+            <h4 class="memorySectionTitle">口調</h4>
+            <p>フリートークでの言葉づかいです。</p>
+            <div class="settingRow">
+              <select id="toneSetting" aria-label="口調">
+                <option value="auto">おまかせ</option>
+                <option value="casual">タメ口</option>
+                <option value="polite">敬語</option>
+              </select>
+            </div>
+
+            <h4 class="memorySectionTitle">誕生日</h4>
+            <p>教えてくれると、その日にお祝いします。年は聞きません。消したいときは「月」「日」に戻してください。</p>
+            <div class="settingRow">
+              <select id="birthdayMonth" aria-label="誕生日の月"><option value="">月</option></select>
+              <select id="birthdayDay" aria-label="誕生日の日"><option value="">日</option></select>
+            </div>
+
+            <h4 class="memorySectionTitle">会話を覚える</h4>
+            <p>オフにすると、新しく覚えず、これまで覚えたことも会話に使いません。覚えたことは消えずに残り、オンに戻すとまた使います。消したいときは「覚えていること」から消せます。呼び方と誕生日は、オフでも使います。</p>
+            <label class="settingToggle">
+              <input type="checkbox" id="memorySetting" />
+              会話を覚える
+            </label>
             <p id="settingsStatus" class="memoryStatus" role="status"></p>
           </article>
           <!-- //***変更箇所**** ここまで -->
@@ -349,7 +383,7 @@
             <p>本サービスは生成AIを利用しています。AIの回答は誤りを含む場合があります。医療・法律・投資など重要な判断は、専門家や公的機関の情報をご確認ください。</p>
 
             <h4>第6条（会話データ）</h4>
-            <p>本サービスでは、会話内容、会話の要約、次の一手、呼び方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、利用日時、モード情報などを保存する場合があります。</p>
+            <p>本サービスでは、会話内容、会話の要約、次の一手、呼び方・誕生日（月日）・話し方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、利用日時、モード情報などを保存する場合があります。</p>
 
             <h4>第7条（広告）</h4>
             <p>本サービスには、第三者が配信する広告が表示される場合があります。広告の内容や、広告先の商品・サービスについて、運営者は保証しません。取引や問い合わせは、利用者と広告主との間で行ってください。</p>
@@ -365,7 +399,7 @@
             <h3>mybo！ プライバシーポリシー</h3>
 
             <h4>1. 取得する情報</h4>
-            <p>本サービスでは、アカウント情報、メールアドレス、会話内容、会話の要約、次の一手、呼び方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、利用日時、IPアドレス、ブラウザ情報、Cookie、エラー情報、利用状況を取得する場合があります。13歳未満の方の個人情報は、意図して取得しません。13歳未満の方の利用が判明した場合は、アカウントと保存した情報を削除します。</p>
+            <p>本サービスでは、アカウント情報、メールアドレス、会話内容、会話の要約、次の一手、呼び方・誕生日（月日）・話し方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、利用日時、IPアドレス、ブラウザ情報、Cookie、エラー情報、利用状況を取得する場合があります。13歳未満の方の個人情報は、意図して取得しません。13歳未満の方の利用が判明した場合は、アカウントと保存した情報を削除します。</p>
 
             <h4>2. Googleアカウントでログインした場合</h4>
             <p>Googleアカウントでログインした場合、Googleから氏名、メールアドレス、プロフィール画像を受け取ります。これらはログインとアカウントの識別にのみ利用し、広告目的での利用や第三者への販売は行いません。</p>
@@ -385,7 +419,7 @@
             <h4>7. アクセス解析・広告</h4>
             <p>サービス改善のため、アクセス解析（Vercel Analytics）を利用しています。</p>
             <p>本サービスでは、第三者配信の広告サービス（Google AdSense）を利用して広告を表示する場合があります。Googleなどの第三者配信事業者は、Cookieやウェブビーコンを使用して、利用者が本サービスや他のサイトに過去にアクセスした際の情報に基づいて広告を配信します。その際、Cookie情報、IPアドレス、閲覧ページのURL、ブラウザ情報などが、広告の配信、効果測定、不正防止のために各事業者へ送信されることがあります。</p>
-            <p>会話内容、会話の要約、次の一手、呼び方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、メールアドレスを、広告の配信のために広告事業者へ提供することはありません。</p>
+            <p>会話内容、会話の要約、次の一手、呼び方・誕生日（月日）・話し方などの設定、会話から分かったあなたについての情報（仕事、好きなものなど）、メールアドレスを、広告の配信のために広告事業者へ提供することはありません。</p>
             <p>パーソナライズ広告は<a href="https://adssettings.google.com/" target="_blank" rel="noopener">Googleの広告設定</a>で無効にできます。第三者配信事業者のCookieは<a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener">aboutads.info</a>でも無効にできます。Googleによる情報の取り扱いは<a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener">こちら</a>をご確認ください。</p>
 
             <h4>8. お問い合わせ</h4>

@@ -9,10 +9,11 @@ import {
   checkAndIncrementDailyChatLimit,
   checkAndIncrementWall5Overage,
   checkAndIncrementCrisisOverage,
-  DAILY_CHAT_LIMIT
+  DAILY_CHAT_LIMIT,
+  getJstDateString
 } from "../lib/rateLimit.js";
 import { toPlainText } from "../lib/plainText.js";
-import { getPersonaPrompt } from "../lib/personas.js";
+import { getPersonaPrompt, getTonePrompt } from "../lib/personas.js";
 import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js";
 import { callChatCompletions } from "../lib/openai.js";
 import { reportError } from "../lib/monitoring.js";
@@ -22,6 +23,14 @@ import { readProfile } from "../lib/profileStore.js";
 
 // 会話に使う記憶の件数（今のモードの新しいものから）
 const RECENT_MEMORY_COUNT = 3;
+
+// 誕生日（"MM-DD"）が日本時間の今日か。2月29日は、うるう年でなければ2月28日に祝う（web/app.js と同じ）
+function isBirthdayToday(birthday) {
+  const today = getJstDateString(new Date());
+  const year = Number(today.slice(0, 4));
+  const isLeap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;
+  return (birthday === "02-29" && !isLeap ? "02-28" : birthday) === today.slice(5);
+}
 
 function formatJstMonthDay(isoString) {
   const date = new Date(isoString);
@@ -252,6 +261,11 @@ answerLimitSeconds ルール：
         listFacts(userId),
         readProfile(userId)
       ]);
+      // 記憶をオフにしている間は、覚えていることを会話に使わない（消しはしない）
+      if (profile?.memory_enabled === false) {
+        allMemories = [];
+        facts = [];
+      }
       recentMemories = allMemories
         .filter((m) => m.mode === (isWall5 ? "wall5" : "free"))
         .slice(0, RECENT_MEMORY_COUNT);
@@ -312,6 +326,18 @@ ${recalledLines.join("\n")}
 `.trim()
       : "";
 
+    // 口調と誕生日は相棒としての会話だけに使う（整理&GO！は道具なので変えない）
+    const TONE_PROMPT = !isWall5 ? getTonePrompt(profile?.tone) : "";
+
+    const BIRTHDAY_PROMPT = !isWall5 && profile?.birthday
+      ? `
+【ユーザーの誕生日】${profile.birthday.split("-").map(Number).join("月")}日（今日は${formatJstMonthDay(new Date().toISOString())}）
+${isBirthdayToday(profile.birthday)
+  ? "今日が誕生日。お祝いのあいさつは最初に伝えてある。誕生日の話になったら一緒に喜び、そうでなければ今の話を優先する。"
+  : "本人が誕生日の話をしたときだけ使う。自分からは話題にしない。"}
+`.trim()
+      : "";
+
     // その人について覚えていること（仕事・好きなものなど）
     const FACTS_PROMPT = facts.length
       ? `
@@ -329,8 +355,10 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
     const SYSTEM_PROMPT = [
       !isWall5 ? PERSONA_PROMPT : "",
       isWall5 ? WALL_PROMPT : FREE_TALK_PROMPT,
+      TONE_PROMPT,
       wallMeta.trim(),
       NAME_PROMPT,
+      BIRTHDAY_PROMPT,
       FACTS_PROMPT,
       MEMORY_PROMPT,
       RECALL_PROMPT,
@@ -364,7 +392,9 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
     const content = data.choices?.[0]?.message?.content ?? "";
     // //***変更箇所**** ここから：出力上限で途中終了したことをユーザーに伝える
     const isTruncated = data.choices?.[0]?.finish_reason === "length";
-    const TRUNCATED_NOTE = "（長くなって途中で切れちゃった。続きが必要なら「続けて」と送ってね）";
+    const TRUNCATED_NOTE = !isWall5 && profile?.tone === "polite"
+      ? "（長くなって途中で切れてしまいました。続きが必要なら「続けて」と送ってくださいね）"
+      : "（長くなって途中で切れちゃった。続きが必要なら「続けて」と送ってね）";
     // //***変更箇所**** ここまで
 
     // //***変更箇所**** ここから：壁打ち時はJSON解釈
