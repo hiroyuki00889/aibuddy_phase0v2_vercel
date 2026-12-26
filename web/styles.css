@@ -864,6 +864,17 @@ body.theme-dusk .header {
   list-style: none;
 }
 
+.factDetails {
+  margin: 16px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.factDetails summary {
+  padding: 12px 2px;
+  color: #6b6f76;
+  font-size: 14px;
+  cursor: pointer;
+}
+
 .factItem {
   display: flex;
   align-items: center;

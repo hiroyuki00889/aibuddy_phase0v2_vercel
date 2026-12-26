@@ -300,12 +300,17 @@
           <!-- //***変更箇所**** ここから：覚えていること（記憶の確認と削除） -->
           <article id="page-memory" class="myPagePanel">
             <h3>覚えていること</h3>
-            <p>mybo！は「今日を閉じる」を押したときに、話した内容の要約を日付ごとに覚えます。押さずに終わった会話も、同じ端末で次に開いたときなどに自動で覚えます（ごく短い会話や、つらい気持ちのサインがあった会話は、自動では覚えません）。あわせて、呼び方や仕事、好きなものなど、あなたについて分かったことも覚えます（体調や心の不調などの繊細なことは覚えません）。次に話すときに、続きから入りやすくするためです。いらなくなったら、1件ずつでも、まとめてでも消せます。</p>
-            <h4 class="memorySectionTitle">あなたのこと</h4>
-            <ul id="factList" class="factList"></ul>
+            <p>mybo！は「今日を閉じる」を押したときに、話した内容の要約を日付ごとに覚えます。押さずに終わった会話も、同じ端末で次に開いたときなどに自動で覚えます（ごく短い会話や、つらい気持ちのサインがあった会話は、自動では覚えません）。次に話すときに、続きから入りやすくするためです。いらなくなったら、1件ずつでも、まとめてでも消せます。</p>
             <h4 class="memorySectionTitle">話したこと</h4>
             <p class="memoryNote">会話では、新しいものと、今の話に関係のあるものを数件思い出します。覚えておけるのは50件までで、超えると古いものから消えます。</p>
             <div id="memoryList" class="memoryList"></div>
+            <!-- //***変更箇所**** ここから：把握されている怖さを感じさせないよう、普段は閉じておく -->
+            <details id="factDetails" class="factDetails">
+              <summary>あなたのこと</summary>
+              <p class="memoryNote">仕事や好きなものなど、話の中で教えてくれたことです。会話に活かすために覚えています（体調や心の不調などの繊細なことは覚えません）。いつでも消せます。</p>
+              <ul id="factList" class="factList"></ul>
+            </details>
+            <!-- //***変更箇所**** ここまで -->
             <button type="button" id="memoryDeleteAllBtn" class="btn ghost memoryDeleteAllBtn hidden">すべて忘れてもらう</button>
             <p id="memoryStatus" class="memoryStatus" role="status"></p>
           </article>

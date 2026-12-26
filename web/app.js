@@ -1308,6 +1308,7 @@ function openMyPage() {
 
   // 「今日を閉じる」で新しく覚えた内容も出るよう、開くたびに読み直す
   if (document.getElementById("page-memory")?.classList.contains("active")) {
+    factDetailsEl.open = false;
     loadMemoryPanel();
   }
   if (document.getElementById("page-settings")?.classList.contains("active")) {
@@ -1329,6 +1330,7 @@ function switchMyPage(pageName) {
   });
 
   if (pageName === "memory") {
+    factDetailsEl.open = false;
     loadMemoryPanel();
   }
   if (pageName === "settings") {
@@ -1375,6 +1377,7 @@ nameSettingForm?.addEventListener("submit", async (e) => {
 // //***変更箇所**** ここから：覚えていること（記憶の確認と削除）
 const memoryListEl = document.getElementById("memoryList");
 const factListEl = document.getElementById("factList");
+const factDetailsEl = document.getElementById("factDetails");
 const memoryDeleteAllBtn = document.getElementById("memoryDeleteAllBtn");
 const memoryStatusEl = document.getElementById("memoryStatus");
 
