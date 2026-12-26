@@ -11,6 +11,7 @@ import {
   checkAndIncrementCrisisOverage,
   DAILY_CHAT_LIMIT
 } from "../lib/rateLimit.js";
+import { toPlainText } from "../lib/plainText.js";
 import { getPersonaPrompt } from "../lib/personas.js";
 import { CRISIS_PROMPT, detectCrisis, getLatestUserText } from "../lib/crisis.js";
 import { callChatCompletions } from "../lib/openai.js";
@@ -140,6 +141,7 @@ export default async function handler(req, res) {
 
 ■ 出力形式
 ・Markdown記法（**太字**、箇条書きの「-」など）は使わず、自然な地の文だけで書く
+・いくつか挙げるときも、項目に分けて並べず「〇〇とか、あと〇〇も」のように話し言葉の文の中で伝える。心配ごとや気持ちの話では特に、一覧にしない
 
 ■ 実用的な情報・助けを求められたとき
 ・雑談ではなく、具体的な情報・おすすめ・決め事の手伝いを求めていると分かったら、素っ気ない相槌や察してもらう待ちで終わらせず、きちんと具体的に答える
@@ -378,7 +380,7 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
           : content || "うまく整形できなかったけど、もう一度短く整理するね。";
 
         return res.status(200).json({
-          reply: fallback,
+          reply: toPlainText(fallback),
           answerLimitSeconds: null,
           crisis: isCrisis
         });
@@ -392,15 +394,16 @@ ${facts.map((f) => `・${f.text}`).join("\n")}
           : null;
 
       return res.status(200).json({
-        reply: parsed.reply,
+        reply: toPlainText(parsed.reply),
         answerLimitSeconds: safeAnswerLimit,
         crisis: isCrisis
       });
     }
 
     // フリートークなど通常時
+    const reply = toPlainText(content);
     return res.status(200).json({
-      reply: isTruncated ? `${content.trim()}\n\n${TRUNCATED_NOTE}` : content,
+      reply: isTruncated ? `${reply.trim()}\n\n${TRUNCATED_NOTE}` : reply,
       answerLimitSeconds: null,
       crisis: isCrisis
     });
