@@ -306,6 +306,9 @@ function setBusy(isBusy) {
   sendBtn.disabled = isBusy;
   inputEl.disabled = isBusy;
   endBtn.disabled = isBusy;
+  // 返事が別のモードの会話に入らないよう、待っている間は切り替えも止める
+  modeWallBtn.disabled = isBusy;
+  modeFreeBtn.disabled = isBusy;
   sendBtn.textContent = isBusy ? "…" : "送信";
 }
 
@@ -618,18 +621,18 @@ async function autoSaveAll(items) {
 
 // 会話を始める前に呼ぶ。今のモードの分は、あいさつに使えるよう保存を待つ
 async function flushPendingBeforeGreeting() {
-  const items = listPending();
+  // もう片方のモードで続いている会話は、まだ終わっていないので保存しない
+  const activeIds = Object.values(parkedChats).map((chat) => chat.conversation.id);
+  const items = listPending().filter((item) => !activeIds.includes(item.id));
   const current = items.filter((item) => item.mode === mode);
   const others = items.filter((item) => item.mode !== mode);
 
   if (current.some((item) => item.messages.filter((m) => m.role === "user").length >= 2)) {
     const { row } = addBubble(personaTexts().recalling, "ai");
-    setBusy(true);
     try {
       await autoSaveAll(current);
     } finally {
       row.remove();
-      setBusy(false);
     }
   } else {
     await autoSaveAll(current);
@@ -685,6 +688,16 @@ function maybeShowIntro() {
 
 //bootをasync化してmemory取得
 async function boot() {
+  // あいさつの準備ができるまで、送信とモードの切り替えを待ってもらう
+  setBusy(true);
+  try {
+    await startConversation();
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function startConversation() {
   maybeShowIntro();
   applyThemeByMode();
 
@@ -879,6 +892,60 @@ function setMode(nextMode) {
   progressBar.style.width = "0%";
   // //***変更箇所**** ここまで
 }
+
+// //***変更箇所**** ここから：モードを行き来しても、それぞれの会話を続きから話せるようにする
+// 表示していない方のモードの会話を置いておく場所（ページを開いている間だけ）
+const parkedChats = {};
+
+function parkCurrentChat() {
+  const nodes = document.createDocumentFragment();
+  const scrollTop = chatEl.scrollTop;
+  nodes.append(...chatEl.childNodes);
+  parkedChats[mode] = {
+    nodes,
+    scrollTop,
+    messages,
+    conversation,
+    draft: inputEl.value,
+    // 整理&GO！のタイマーは、離れている間は止めておく
+    wallRemaining: wall.isActive ? getWallRemainingSeconds() : 0
+  };
+}
+
+function resumeWallTimer(remainingSeconds) {
+  wall.isActive = true;
+  wall.endAt = Date.now() + remainingSeconds * 1000;
+  tickWallTimer();
+  wall.timerId = setInterval(tickWallTimer, 200);
+}
+
+async function switchMode(nextMode) {
+  if (nextMode === mode) return;
+
+  parkCurrentChat();
+  setMode(nextMode);
+
+  const parked = parkedChats[nextMode];
+  delete parkedChats[nextMode];
+
+  // 初めて開くモード。呼び方のカードが残ったまま、もう片方で答え終えていたときも始め直す
+  const hasOldNameCard =
+    parked?.nodes.querySelector(".nameCard") && (profile?.name || profile?.name_asked);
+  if (!parked || hasOldNameCard) {
+    inputEl.value = parked?.draft ?? "";
+    await reset();
+    return;
+  }
+
+  chatEl.replaceChildren(parked.nodes);
+  chatEl.scrollTop = parked.scrollTop;
+  messages = parked.messages;
+  conversation = parked.conversation;
+  inputEl.value = parked.draft;
+  if (parked.wallRemaining > 0) resumeWallTimer(parked.wallRemaining);
+  inputEl.focus();
+}
+// //***変更箇所**** ここまで
 
 // タイマーON/OFFと現在のモードに応じて設定時間・カウントダウンUIの表示を切り替える
 function updateWallTimerVisibility() {
@@ -1498,6 +1565,9 @@ async function deleteMemory(memory) {
     if (isAll) {
       clearAllPending();
       beginConversation();
+      for (const chat of Object.values(parkedChats)) {
+        chat.conversation = { id: crypto.randomUUID(), start: chat.messages.length };
+      }
     }
     await loadMemoryPanel();
     setMemoryStatus(`${label}を忘れました。`);
@@ -1771,13 +1841,11 @@ initializeContactForm();
 // //***変更箇所**** ここまで
 
 modeWallBtn?.addEventListener("click", () => {
-  setMode("wall5");
-  reset();
+  switchMode("wall5");
 });
 
 modeFreeBtn?.addEventListener("click", () => {
-  setMode("free");
-  reset();
+  switchMode("free");
 });
 
 setMode("free");
